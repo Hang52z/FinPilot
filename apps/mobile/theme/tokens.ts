@@ -39,3 +39,6 @@ export const typography = {
   body: { fontSize: 17, fontWeight: '400' },
   caption: { fontSize: 13, fontWeight: '400' },
 } as const;
+
+/** Wide windows (desktop web, tablets) get a sidebar and a centered content column. */
+export const layout = { wideMinWidth: 900, contentMaxWidth: 720 } as const;

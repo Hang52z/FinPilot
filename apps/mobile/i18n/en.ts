@@ -1,4 +1,7 @@
 const en = {
+  common: {
+    back: 'Back',
+  },
   tabs: {
     home: 'Home',
     research: 'Research',

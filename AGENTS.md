@@ -65,12 +65,12 @@ models, schemas and service. No circular imports between modules. All financial 
 | Path | Responsibility |
 |---|---|
 | `app/` | Routes only (Expo Router). `(tabs)/` holds the four tabs; `stock/[symbol].tsx` is the detail; `settings.tsx` is a modal. |
-| `components/` | Shared UI. `Screen` is the base container for every screen. |
+| `components/` | Shared UI. `Screen` is the base container for every screen; `PageHeader` is the wide-window header. |
 | `hooks/` | TanStack Query hooks, one per server resource. |
 | `services/api.ts` | The only place that calls `fetch`. `ApiError.code` carries the backend error code. |
 | `services/market.ts` | Market and watchlist endpoints and their types. |
 | `features/market/` | Pure logic: formatting, error-code → message, chart path math. |
-| `theme/` | Design tokens and `useTheme()`. Never hard-code colors, spacing or radius. |
+| `theme/` | Design tokens, `useTheme()`, `useLayout()` (wide vs phone) and `contentColumn`. Never hard-code colors, spacing, radius or widths. |
 | `i18n/` | `en.ts` (source of truth, default) and `zh.ts`. Every UI string uses `t()`. |
 | `public/` | Copied as-is into the web build (`_headers` for Cloudflare Pages). |
 

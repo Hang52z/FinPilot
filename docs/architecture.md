@@ -42,6 +42,8 @@ hosted on Cloudflare Pages; it calls the API on a separate subdomain, allowed by
 
 
 - Navigation: Expo Router. Four tabs (Home, Research, AI, Portfolio); Settings opens as a modal from the header.
+- Layout by window width, not platform: below 900 px, bottom tabs and native headers; from 900 px
+  (desktop web, tablets), a left sidebar, page headers and content in a centered 720 px column.
 - Server state: TanStack Query. All requests go through `services/api.ts`.
 - Theme: tokens in `theme/tokens.ts`, light and dark, chosen by the system setting.
 - Language: English by default, Chinese selectable in Settings, choice stored on device.

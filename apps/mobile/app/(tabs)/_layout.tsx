@@ -5,11 +5,12 @@ import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable } from 'react-native';
 
-import { useTheme } from '@/theme';
+import { PageHeader } from '@/components/PageHeader';
+import { useLayout, useTheme } from '@/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-function SettingsButton() {
+function SettingsButton({ inline = false }: { inline?: boolean }) {
   const { t } = useTranslation();
   const { colors, spacing } = useTheme();
   return (
@@ -17,7 +18,7 @@ function SettingsButton() {
       <Pressable
         accessibilityLabel={t('settings.title')}
         hitSlop={spacing.sm}
-        style={{ marginHorizontal: spacing.md }}
+        style={{ marginHorizontal: inline ? 0 : spacing.md }}
       >
         <Ionicons name="settings-outline" size={22} color={colors.text} />
       </Pressable>
@@ -28,6 +29,7 @@ function SettingsButton() {
 export default function TabsLayout() {
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const { wide } = useLayout();
 
   const tab = (title: string, icon: IconName) => ({
     title,
@@ -40,7 +42,17 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerRight: () => <SettingsButton />,
+        ...(wide && {
+          header: ({ options }) => (
+            <PageHeader title={options.title ?? ''} right={<SettingsButton inline />} />
+          ),
+          tabBarStyle: { minWidth: 220, width: 220 },
+          tabBarActiveBackgroundColor: colors.surface,
+        }),
         headerShadowVisible: false,
+        // Sidebar on wide windows, bottom tabs on phones.
+        tabBarPosition: wide ? 'left' : 'bottom',
+        tabBarVariant: wide ? 'material' : 'uikit',
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textSecondary,
       }}

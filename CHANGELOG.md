@@ -4,6 +4,8 @@
 
 ### Fixes
 
+- Desktop web layout: left sidebar instead of stretched bottom tabs, content in a centered 720 px
+  column, page titles aligned with the content, taller chart. Phone layout unchanged.
 - Local web app works on any port: in development the API accepts `localhost` on any port
   (Expo moves to 8082 when 8081 is busy, which made every request fail).
 - Home no longer shows "Can't reach server" twice.

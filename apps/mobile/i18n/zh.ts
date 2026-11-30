@@ -1,6 +1,9 @@
 import type { Translation } from './en';
 
 const zh: Translation = {
+  common: {
+    back: '返回',
+  },
   tabs: {
     home: '首页',
     research: '研究',

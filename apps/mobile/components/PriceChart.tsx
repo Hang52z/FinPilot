@@ -3,12 +3,11 @@ import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { linePath } from '@/features/market/chart';
-import { useTheme } from '@/theme';
-
-const HEIGHT = 200;
+import { useLayout, useTheme } from '@/theme';
 
 export function PriceChart({ values, label }: { values: number[]; label: string }) {
   const { colors } = useTheme();
+  const { chartHeight: HEIGHT } = useLayout();
   const [width, setWidth] = useState(0);
   const first = values[0] ?? 0;
   const last = values[values.length - 1] ?? 0;

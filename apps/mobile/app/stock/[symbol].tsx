@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { Change } from '@/components/Change';
 import { ErrorRow } from '@/components/ErrorRow';
+import { PageHeader } from '@/components/PageHeader';
 import { PriceChart } from '@/components/PriceChart';
 import { rangeChangePct } from '@/features/market/chart';
 import {
@@ -17,9 +18,9 @@ import {
 } from '@/features/market/format';
 import { useHistory, useStock, useWatchlistToggle } from '@/hooks/useMarket';
 import { RANGES, type Range } from '@/services/market';
-import { useTheme } from '@/theme';
+import { contentColumn, useLayout, useTheme } from '@/theme';
 
-function WatchButton({ symbol }: { symbol: string }) {
+function WatchButton({ symbol, inline = false }: { symbol: string; inline?: boolean }) {
   const { t } = useTranslation();
   const { colors, spacing } = useTheme();
   const { watched, ready, toggle, mutation } = useWatchlistToggle(symbol);
@@ -32,7 +33,7 @@ function WatchButton({ symbol }: { symbol: string }) {
       disabled={mutation.isPending}
       hitSlop={spacing.sm}
       onPress={() => toggle()}
-      style={{ marginHorizontal: spacing.md }}
+      style={{ marginHorizontal: inline ? 0 : spacing.md }}
     >
       <Ionicons
         name={watched ? 'star' : 'star-outline'}
@@ -48,6 +49,7 @@ export default function StockScreen() {
   const symbol = String(raw).toUpperCase();
   const { t, i18n } = useTranslation();
   const { colors, spacing, radius, typography } = useTheme();
+  const { wide, chartHeight } = useLayout();
   const [range, setRange] = useState<Range>('1Y');
   const stock = useStock(symbol);
   const history = useHistory(symbol, range);
@@ -59,11 +61,26 @@ export default function StockScreen() {
   return (
     <>
       <Stack.Screen
-        options={{ title: symbol, headerRight: () => <WatchButton symbol={symbol} /> }}
+        options={{
+          title: symbol,
+          headerRight: () => <WatchButton symbol={symbol} />,
+          ...(wide && {
+            header: () => (
+              <PageHeader
+                title={symbol}
+                backLabel={t('common.back')}
+                right={<WatchButton symbol={symbol} inline />}
+              />
+            ),
+          }),
+        }}
       />
       <ScrollView
         style={{ backgroundColor: colors.background }}
-        contentContainerStyle={{ padding: spacing.md, gap: spacing.md }}
+        contentContainerStyle={[
+          contentColumn,
+          { padding: spacing.md, paddingTop: wide ? spacing.lg : spacing.md, gap: spacing.md },
+        ]}
       >
         {stock.isError ? (
           <ErrorRow
@@ -105,7 +122,7 @@ export default function StockScreen() {
             }`}
           />
         ) : history.isPending ? (
-          <View style={styles.chartPlaceholder} />
+          <View style={{ height: chartHeight }} />
         ) : null}
 
         <View style={styles.rangeRow}>
@@ -158,7 +175,6 @@ export default function StockScreen() {
 const styles = StyleSheet.create({
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' },
   numbers: { fontVariant: ['tabular-nums'] },
-  chartPlaceholder: { height: 200 },
   rangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   ranges: { flexDirection: 'row', padding: 2 },
   range: { paddingHorizontal: 12, paddingVertical: 6 },
