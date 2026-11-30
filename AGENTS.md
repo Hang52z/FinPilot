@@ -32,7 +32,8 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 | New migration | `make migration m="..."` |
 
 The app can also be checked on the host: `cd apps/mobile && npm run check`.
-`make web` serves the web app at `http://localhost:8081`; the dev API already allows that origin.
+`make web` serves the web app at `http://localhost:8081` (or the next free port). With `ENV=development`
+the API accepts `localhost`/`127.0.0.1` on any port; other environments allow only `CORS_ORIGINS`.
 
 `apps/mobile` is one codebase for iOS, Android and web. Every change must work on all three;
 use `Platform.OS` only for a real platform difference, never to hide a bug.

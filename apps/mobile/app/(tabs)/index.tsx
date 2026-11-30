@@ -59,7 +59,10 @@ export default function HomeScreen() {
   return (
     <Screen>
       <ServerStatus />
-      {watchlist.isError && !watchlist.data ? (
+      {/* A network failure is already reported once by ServerStatus. */}
+      {watchlist.isError &&
+      !watchlist.data &&
+      errorKey(watchlist.error) !== 'errors.serverUnreachable' ? (
         <ErrorRow
           message={t(errorKey(watchlist.error))}
           onRetry={() => void watchlist.refetch()}

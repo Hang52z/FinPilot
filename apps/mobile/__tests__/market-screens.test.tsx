@@ -69,6 +69,14 @@ it('offers search when the watchlist is empty', async () => {
   expect(await screen.findByLabelText('Search')).toBeOnTheScreen();
 });
 
+it('reports an unreachable server once, not twice', async () => {
+  mockApi({});
+  await renderRouter('./app');
+
+  expect(await screen.findByText("Can't reach server", {}, { timeout: 5000 })).toBeOnTheScreen();
+  await waitFor(() => expect(screen.getAllByText("Can't reach server")).toHaveLength(1));
+});
+
 it('shows a translated error when market data is unavailable', async () => {
   mockApi({
     'GET /health': healthy,

@@ -7,6 +7,8 @@ from app.core.errors import install_error_handlers
 from app.market.router import market, watchlist
 
 API_PREFIX = "/api/v1"
+# In development the web app may run on any local port (Expo picks the next free one).
+LOCAL_ORIGINS = r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"
 
 
 def create_app() -> FastAPI:
@@ -16,10 +18,12 @@ def create_app() -> FastAPI:
         docs_url=None if settings.env == "production" else "/docs",
         redoc_url=None,
     )
-    if settings.cors_origins:
+    local = LOCAL_ORIGINS if settings.env == "development" else None
+    if settings.cors_origins or local:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.cors_origins,
+            allow_origin_regex=local,
             allow_methods=["*"],
             allow_headers=["*"],
         )

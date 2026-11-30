@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixes
+
+- Local web app works on any port: in development the API accepts `localhost` on any port
+  (Expo moves to 8082 when 8081 is busy, which made every request fail).
+- Home no longer shows "Can't reach server" twice.
+
 ### Phase 1 — Market Data
 
 - US stock and ETF search, security info and daily price history from Tiingo, stored in Postgres.
