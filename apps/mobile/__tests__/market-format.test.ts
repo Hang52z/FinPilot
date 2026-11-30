@@ -1,4 +1,4 @@
-import { linePath, rangeChangePct } from '@/features/market/chart';
+import { chartGeometry, rangeChangePct } from '@/features/market/chart';
 import { errorKey, formatChangePct, formatMarketDate, formatPrice } from '@/features/market/format';
 import { ApiError } from '@/services/api';
 
@@ -32,28 +32,39 @@ describe('errorKey', () => {
   });
 });
 
-describe('linePath', () => {
+describe('chartGeometry', () => {
   const box = { width: 100, height: 50, padding: 5 };
 
   it('scales values to fill the box, highest value at the top', () => {
-    expect(linePath([1, 3, 2], box)).toBe('M0.0,45.0 L50.0,5.0 L100.0,25.0');
+    expect(chartGeometry([1, 3, 2], box).path).toBe('M0.0,45.0 L50.0,5.0 L100.0,25.0');
   });
 
   it('draws nothing for fewer than two points or no width', () => {
-    expect(linePath([1], box)).toBe('');
-    expect(linePath([1, 2], { ...box, width: 0 })).toBe('');
+    expect(chartGeometry([1], box).path).toBe('');
+    expect(chartGeometry([1, 2], { ...box, width: 0 }).path).toBe('');
   });
 
   it('reduces long series to about one point per pixel and keeps the last value', () => {
     const values = Array.from({ length: 1001 }, (_, i) => i);
-    const path = linePath(values, box);
-    const points = path.split(' ');
+    const points = chartGeometry(values, box).path.split(' ');
     expect(points.length).toBeLessThanOrEqual(102);
     expect(points.at(-1)).toBe('L100.0,5.0');
   });
 
   it('handles a flat series', () => {
-    expect(linePath([2, 2], box)).toBe('M0.0,45.0 L100.0,45.0');
+    expect(chartGeometry([2, 2], box).path).toBe('M0.0,45.0 L100.0,45.0');
+  });
+
+  it('maps a horizontal position to the nearest point of the original series', () => {
+    const values = Array.from({ length: 1001 }, (_, i) => i);
+    const chart = chartGeometry(values, box);
+    expect(chart.indexAt(0)).toBe(0);
+    expect(chart.indexAt(50)).toBe(500);
+    expect(chart.indexAt(100)).toBe(1000);
+    expect(chart.indexAt(-10)).toBe(0);
+    expect(chart.indexAt(500)).toBe(1000);
+    expect(chart.x(500)).toBe(50);
+    expect(chart.y(1000)).toBe(5);
   });
 });
 

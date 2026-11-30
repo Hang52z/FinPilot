@@ -7,7 +7,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { Change } from '@/components/Change';
 import { ErrorRow } from '@/components/ErrorRow';
 import { PageHeader } from '@/components/PageHeader';
-import { PriceChart } from '@/components/PriceChart';
+import { PriceChart, type ChartPoint } from '@/components/PriceChart';
+import { StockSummary } from '@/components/StockSummary';
 import { rangeChangePct } from '@/features/market/chart';
 import {
   errorKey,
@@ -54,7 +55,12 @@ export default function StockScreen() {
   const stock = useStock(symbol);
   const history = useHistory(symbol, range);
 
-  const values = history.data?.bars.map((b) => Number(b.adj_close)) ?? [];
+  const points: ChartPoint[] =
+    history.data?.bars.map((b) => ({ date: b.date, value: Number(b.adj_close) })) ?? [];
+  const values = points.map((p) => p.value);
+  const currency = stock.data?.currency ?? 'USD';
+  const describe = (p: ChartPoint) =>
+    `${formatPrice(String(p.value), currency, i18n.language)} · ${formatMarketDate(p.date, i18n.language)}`;
   const rangePct = rangeChangePct(values);
   const last = stock.data?.last_close;
 
@@ -94,7 +100,7 @@ export default function StockScreen() {
         {stock.data ? (
           <View>
             <Text style={[typography.body, { color: colors.textSecondary }]}>
-              {stock.data.name}
+              {[stock.data.name, stock.data.exchange].filter(Boolean).join(' · ')}
             </Text>
             {last ? (
               <View style={styles.priceRow}>
@@ -116,7 +122,8 @@ export default function StockScreen() {
 
         {values.length > 1 ? (
           <PriceChart
-            values={values}
+            points={points}
+            describe={describe}
             label={`${symbol} ${t(`market.ranges.${range}`)} ${
               rangePct === null ? '' : formatChangePct(rangePct)
             }`}
@@ -159,12 +166,16 @@ export default function StockScreen() {
           <Change pct={rangePct} style={typography.caption} />
         </View>
 
+        {stock.data ? <StockSummary stock={stock.data} /> : null}
+
         {last && stock.data ? (
           <Text style={[typography.caption, { color: colors.textSecondary }]}>
             {t('market.dailyClose', {
               date: formatMarketDate(last.date, i18n.language),
               source: sourceName(stock.data.source),
             })}
+            {'\n'}
+            {t('market.adjusted')}
           </Text>
         ) : null}
       </ScrollView>

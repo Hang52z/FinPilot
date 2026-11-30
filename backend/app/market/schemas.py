@@ -26,6 +26,22 @@ class LastClose(BaseModel):
     change_pct: Decimal | None
 
 
+class StockStats(BaseModel):
+    """Summary of the latest session and recent history.
+
+    Prices are split- and dividend-adjusted to the latest close, so they compare directly with it.
+    """
+
+    open: Decimal
+    high: Decimal
+    low: Decimal
+    volume: int
+    previous_close: Decimal | None
+    year_high: Decimal
+    year_low: Decimal
+    average_volume: int
+
+
 class StockOut(BaseModel):
     symbol: str
     name: str
@@ -33,6 +49,7 @@ class StockOut(BaseModel):
     description: str | None
     currency: str
     last_close: LastClose | None
+    stats: StockStats | None
     source: str
     fetched_at: datetime | None
 

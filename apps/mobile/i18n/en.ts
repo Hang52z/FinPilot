@@ -26,6 +26,20 @@ const en = {
   market: {
     dailyClose: 'Daily close · {{date}} · {{source}}',
     noPrices: 'No price data',
+    adjusted: 'Adjusted for splits and dividends',
+    about: 'About',
+    more: 'More',
+    less: 'Less',
+    stats: {
+      open: 'Open',
+      previousClose: 'Previous close',
+      high: 'High',
+      low: 'Low',
+      yearHigh: '52-week high',
+      yearLow: '52-week low',
+      volume: 'Volume',
+      averageVolume: 'Avg. vol. (3M)',
+    },
     ranges: {
       '1M': '1M',
       '3M': '3M',

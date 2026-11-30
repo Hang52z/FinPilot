@@ -26,6 +26,7 @@ from app.market.schemas import (
     LastClose,
     Range,
     StockOut,
+    StockStats,
     WatchlistItemOut,
     WatchlistOut,
 )
@@ -44,6 +45,9 @@ RANGE_DAYS: dict[Range, int | None] = {
     "5Y": 1827,
     "MAX": None,
 }
+YEAR_DAYS = 365
+# About three months of trading sessions.
+AVERAGE_VOLUME_SESSIONS = 63
 SEARCH_TTL_SECONDS = 24 * 3600
 PRICE_STEP = Decimal("0.0001")
 PCT_STEP = Decimal("0.01")
@@ -201,8 +205,31 @@ class MarketService:
             description=security.description,
             currency=security.currency,
             last_close=_last_close(self._recent_bars(security, 2)),
+            stats=self._stats(security),
             source=security.source,
             fetched_at=security.prices_synced_at,
+        )
+
+    def _stats(self, security: Security) -> StockStats | None:
+        recent = self._recent_bars(security, AVERAGE_VOLUME_SESSIONS)
+        if not recent:
+            return None
+        last = recent[0]
+        mine = MarketPrice.security_id == security.id
+        year_high, year_low = self._db.execute(
+            select(func.max(MarketPrice.adj_high), func.min(MarketPrice.adj_low)).where(
+                mine, MarketPrice.date > last.date - timedelta(days=YEAR_DAYS)
+            )
+        ).one()
+        return StockStats(
+            open=last.adj_open.quantize(PRICE_STEP),
+            high=last.adj_high.quantize(PRICE_STEP),
+            low=last.adj_low.quantize(PRICE_STEP),
+            volume=last.volume,
+            previous_close=recent[1].adj_close.quantize(PRICE_STEP) if len(recent) > 1 else None,
+            year_high=year_high.quantize(PRICE_STEP),
+            year_low=year_low.quantize(PRICE_STEP),
+            average_volume=round(sum(b.adj_volume for b in recent) / len(recent)),
         )
 
     def history(self, raw_symbol: str, range_: Range) -> HistoryOut:

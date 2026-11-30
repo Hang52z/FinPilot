@@ -28,6 +28,20 @@ const zh: Translation = {
   market: {
     dailyClose: '每日收盘 · {{date}} · {{source}}',
     noPrices: '暂无价格数据',
+    adjusted: '已按拆股和分红调整',
+    about: '简介',
+    more: '展开',
+    less: '收起',
+    stats: {
+      open: '开盘',
+      previousClose: '昨收',
+      high: '最高',
+      low: '最低',
+      yearHigh: '52周最高',
+      yearLow: '52周最低',
+      volume: '成交量',
+      averageVolume: '平均成交量（3个月）',
+    },
     ranges: {
       '1M': '1月',
       '3M': '3月',

@@ -76,6 +76,39 @@ def test_stock_returns_last_close_and_source(api: TestClient, provider: FakeProv
     assert body["fetched_at"].startswith("2026-11-26T01:00")
 
 
+def test_stock_summary_statistics(api: TestClient, provider: FakeProvider) -> None:
+    # 18 sessions with closes 100..117; bar() sets high = close + 1, low = close - 1.
+    nvda(provider)
+
+    stats = api.get("/api/v1/market/stocks/NVDA").json()["stats"]
+
+    assert stats == {
+        "open": "117.0000",
+        "high": "118.0000",
+        "low": "116.0000",
+        "volume": 1000,
+        "previous_close": "116.0000",
+        "year_high": "118.0000",
+        "year_low": "99.0000",
+        "average_volume": 1000,
+    }
+
+
+def test_year_range_ignores_older_prices(api: TestClient, provider: FakeProvider) -> None:
+    old = bar(date(2025, 6, 2), "500")
+    provider.add("NVDA", "NVIDIA Corp", [old, *[bar(d, "100") for d in DAYS]])
+
+    stats = api.get("/api/v1/market/stocks/NVDA").json()["stats"]
+
+    assert stats["year_high"] == "101.0000"
+
+
+def test_stock_without_prices_has_no_stats(api: TestClient, provider: FakeProvider) -> None:
+    provider.add("NVDA", "NVIDIA Corp", [])
+    body = api.get("/api/v1/market/stocks/NVDA").json()
+    assert body["stats"] is None and body["last_close"] is None
+
+
 def test_change_uses_adjusted_prices_across_a_split(
     api: TestClient, provider: FakeProvider
 ) -> None:

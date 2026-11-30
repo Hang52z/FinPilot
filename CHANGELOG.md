@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Stock page
+
+- Interactive chart: hover (mouse) or press and drag (touch) to read any day's price and date;
+  screen readers step through points.
+- Summary under the chart: open, high, low, previous close, 52-week high and low, volume and
+  3-month average volume (computed by the API), plus the company description.
+
 ### Fixes
 
 - Desktop web layout: left sidebar instead of stretched bottom tabs, content in a centered 720 px

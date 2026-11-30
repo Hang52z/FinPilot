@@ -14,6 +14,13 @@ export function formatPrice(value: string, currency: string, locale: string): st
   }).format(Number(value));
 }
 
+/** Large counts in short form, e.g. 357,590,235 → "357.59M" (en) or "3.58亿" (zh). */
+export function formatCompact(value: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 2 }).format(
+    value,
+  );
+}
+
 /** Direction is shown by arrow and sign, never by color alone. */
 export function formatChangePct(pct: number): string {
   if (pct === 0) return '0.00%';

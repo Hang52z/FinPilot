@@ -51,6 +51,18 @@ from stored securities are returned (`asset_type: null`); with none, the provide
 }
 ```
 
+`stats` (`null` when no prices are stored) summarises the latest session and recent history:
+
+```json
+"stats": {"open": "151.8950", "high": "151.9800", "low": "145.3900", "volume": 185759641,
+          "previous_close": "149.3000", "year_high": "243.3700", "year_low": "124.5000",
+          "average_volume": 185815036}
+```
+
+Prices in `stats` are adjusted to the latest close, so they compare directly with it.
+`year_high` / `year_low` cover the 365 days up to the latest close; `average_volume` is the
+split-adjusted mean of the last 63 sessions (about three months); `volume` is the latest session's.
+
 `last_close` is the latest **daily close**, not a real-time quote; `null` if no prices are stored.
 `change` / `change_pct` compare with the previous close using adjusted prices, so splits do not
 distort them; `null` when there is no previous close. `change_pct` is in percent.

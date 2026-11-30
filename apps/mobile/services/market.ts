@@ -10,6 +10,18 @@ export type LastClose = {
 
 export type SearchResult = { symbol: string; name: string; asset_type: 'stock' | 'etf' | null };
 
+/** Prices are adjusted to the latest close; volumes are share counts. */
+export type StockStats = {
+  open: string;
+  high: string;
+  low: string;
+  volume: number;
+  previous_close: string | null;
+  year_high: string;
+  year_low: string;
+  average_volume: number;
+};
+
 export type Stock = {
   symbol: string;
   name: string;
@@ -17,6 +29,7 @@ export type Stock = {
   description: string | null;
   currency: string;
   last_close: LastClose | null;
+  stats: StockStats | null;
   source: string;
   fetched_at: string | null;
 };
