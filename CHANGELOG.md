@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Phase 2 — Financial Fundamentals
+
+- SEC EDGAR provider: ticker → CIK, 10-K/10-Q/8-K filing index and XBRL company facts, stored in
+  Postgres (`companies`, `filings`, `financial_facts`). Needs `SEC_USER_AGENT`.
+- Annual and quarterly revenue, gross profit, operating income, net income, diluted EPS and shares,
+  operating cash flow, capex, free cash flow, cash, long-term debt; margins and year-over-year growth.
+- Every value names its XBRL concept and filing; report period and filing date are separate.
+  Restatements are kept, the latest known value is used, and any past date can be reconstructed.
+- Missing quarters are derived from year-to-date totals and marked; missing values stay null.
+- Market cap, P/E and P/FCF (trailing twelve months) from the stored daily close, split-adjusted.
+- `GET /api/v1/fundamentals/{symbol}` and `/filings`; `company_not_found` for symbols without an SEC
+  registrant.
+- Stock page: Financials section with annual/quarterly key metrics, a revenue / net income / free
+  cash flow chart, and the latest reports and earnings releases linking to sec.gov.
+
 ### Stock page
 
 - Interactive chart: hover (mouse) or press and drag (touch) to read any day's price and date;

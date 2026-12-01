@@ -43,3 +43,43 @@ If a limit is reached or Tiingo fails, stored data is served; only requests with
 
 Prices are shown as "Daily close · date · Tiingo". Personal use under the Starter plan; commercial
 display, redistribution and AI processing must be reviewed before release (PLAN.md Phase 11).
+
+## SEC EDGAR — filings and financial statements
+
+Free public API. SEC requires a User-Agent with the app name and a contact email
+(`SEC_USER_AGENT`, e.g. `FinPilot you@example.com`). Code: `backend/app/fundamentals/sec.py`.
+
+| Use | Endpoint |
+|---|---|
+| Ticker → CIK | `GET https://www.sec.gov/files/company_tickers.json` — cached in memory for 24 hours |
+| Filing index | `GET https://data.sec.gov/submissions/CIK##########.json` — `filings.recent` (about the last 1,000 filings of all forms) |
+| Financial facts | `GET https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json` — every XBRL value from every filing |
+
+### Limits
+
+SEC allows 10 requests per second. Our own caps, recorded in `provider_usage` as `sec`:
+`SEC_MAX_REQUESTS_PER_HOUR` (600) and `SEC_MAX_REQUESTS_PER_DAY` (5,000). A company sync is one or
+two requests.
+
+### When data is fetched
+
+- A company's filing index is checked when the last check is older than six hours.
+- The facts file (several MB for large companies) is fetched on the first sync and again only while
+  a periodic report (10-K, 10-Q) accepted in the two days before the last facts download may be
+  missing from it (SEC publishes facts some time after the filing).
+- Facts are replaced as a whole: the file contains every value from every filing, so restatements
+  are kept as separate rows and nothing is duplicated. Filings are upserted by accession number.
+- Concurrent requests for the same company sync once (row lock on `companies`).
+
+If SEC fails or a cap is reached, stored data is served; only companies with nothing stored fail.
+
+### What is stored and used
+
+Only the concepts in `CONCEPT_UNITS` (`backend/app/fundamentals/metrics.py`), in USD, from 10-K,
+10-Q and their amendments. Each metric lists concepts in order of preference because companies change
+tags over time. Rules for periods, derivation and point-in-time use are in `metrics.py` and
+`docs/api.md`.
+
+### Attribution and licensing
+
+SEC data is public. The app shows "SEC EDGAR" with the period, form and filing date.

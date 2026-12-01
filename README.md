@@ -2,7 +2,7 @@
 
 AI financial research app for iOS, Android and the web. Research only — it never places trades.
 
-Status: **Phase 1 — Market Data**. See [PLAN.md](PLAN.md) for the roadmap.
+Status: **Phase 2 — Financial Fundamentals**. See [PLAN.md](PLAN.md) for the roadmap.
 
 ## Requirements
 
@@ -15,8 +15,9 @@ Status: **Phase 1 — Market Data**. See [PLAN.md](PLAN.md) for the roadmap.
 make up
 ```
 
-Postgres and the API start at `http://localhost:8000` with migrations applied. For market data,
-put your Tiingo key in `.env` as `TIINGO_API_KEY` (copy `.env.example`). Check it:
+Postgres and the API start at `http://localhost:8000` with migrations applied. In `.env` (copy
+`.env.example`), set `TIINGO_API_KEY` for market data and `SEC_USER_AGENT` (app name and your
+contact email, as SEC requires) for financial statements. Check it:
 
 ```bash
 curl http://localhost:8000/api/v1/health

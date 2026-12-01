@@ -22,7 +22,16 @@ class Settings(BaseSettings):
     tiingo_max_symbols_per_month: int = 500
     tiingo_max_bytes_per_month: int = 1_000_000_000
 
-    @field_validator("tiingo_api_key", mode="before")
+    # SEC EDGAR filings and XBRL financial data. SEC requires a User-Agent naming the app and a
+    # contact email, e.g. "FinPilot you@example.com"; without it, fundamentals are not fetched.
+    # The request caps are our own safeguard, far below SEC's 10 requests/second fair-access limit.
+    sec_user_agent: str | None = None
+    sec_data_url: str = "https://data.sec.gov"
+    sec_www_url: str = "https://www.sec.gov"
+    sec_max_requests_per_hour: int = 600
+    sec_max_requests_per_day: int = 5000
+
+    @field_validator("tiingo_api_key", "sec_user_agent", mode="before")
     @classmethod
     def _blank_key_is_unset(cls, value: object) -> object:
         return None if value == "" else value

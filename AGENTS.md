@@ -9,7 +9,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 3. [docs/architecture.md](docs/architecture.md) and [docs/api.md](docs/api.md).
 4. [docs/decisions/](docs/decisions/) — why things are the way they are.
 
-**Current phase: 1 — Market Data (complete).** Do not start work from a later phase unless asked.
+**Current phase: 2 — Financial Fundamentals (complete).** Do not start work from a later phase unless asked.
 
 ## Principles
 
@@ -56,6 +56,12 @@ Add mobile packages with `npx expo install <pkg>` so versions match the Expo SDK
 | `market/sync.py` | Incremental, idempotent price sync; split/dividend full refresh; bar validation. |
 | `market/service.py` | Use cases: search, stock, history, watchlist; freshness rule; stored-data fallback. |
 | `market/router.py` | `/market/*` and `/watchlist` routes; dependencies `get_provider`, `get_clock`. |
+| `fundamentals/provider.py` | `FilingsProvider` protocol, `Filing`/`Fact` data classes, form lists, `company_not_found`. |
+| `fundamentals/sec.py` | SEC EDGAR implementation (the only file that knows SEC's API); ticker → CIK. |
+| `fundamentals/metrics.py` | Pure financial math: point-in-time selection, annual/quarterly periods, margins, growth, TTM, valuation. |
+| `fundamentals/sync.py` | Filing index upsert; facts replaced only when a new periodic report may be in them. |
+| `fundamentals/service.py` | Use cases: fundamentals, filings; freshness rule; row lock; stored-data fallback. |
+| `fundamentals/router.py` | `/fundamentals/*` routes; dependency `get_filings_provider`. |
 
 New business modules go in `backend/app/<module>/` (e.g. `market/`) with their own router,
 models, schemas and service. No circular imports between modules. All financial math lives in the backend.
@@ -69,7 +75,9 @@ models, schemas and service. No circular imports between modules. All financial 
 | `hooks/` | TanStack Query hooks, one per server resource. |
 | `services/api.ts` | The only place that calls `fetch`. `ApiError.code` carries the backend error code. |
 | `services/market.ts` | Market and watchlist endpoints and their types. |
+| `services/fundamentals.ts` | Fundamentals and filings endpoints and their types. |
 | `features/market/` | Pure logic: formatting, error-code → message, chart path math. |
+| `features/fundamentals/` | Pure logic: money/percent/period formatting, filing kinds, bar chart math. |
 | `theme/` | Design tokens, `useTheme()`, `useLayout()` (wide vs phone) and `contentColumn`. Never hard-code colors, spacing, radius or widths. |
 | `i18n/` | `en.ts` (source of truth, default) and `zh.ts`. Every UI string uses `t()`. |
 | `public/` | Copied as-is into the web build (`_headers` for Cloudflare Pages). |
@@ -84,7 +92,10 @@ models, schemas and service. No circular imports between modules. All financial 
   exact numeric types for money. Tables are created only by the phase that needs them.
 - **Market data**: never call a provider from a route; go through `MarketService`. Show every price
   with its date and source; daily closes are never "real-time". Compute changes from adjusted prices.
-- **Tests**: backend tests use the real test database and `FakeProvider` (`tests/conftest.py`);
+- **Financial data**: every value carries the concept and filing (accession) it came from; report
+  period (`end`) and filing date (`filed`) are separate fields. Use only facts filed on or before the
+  date being analysed (`metrics.build_periods(..., as_of)`). Missing values stay `null`, never zero.
+- **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`);
   app tests mock `fetch` with `test-utils/mockApi.ts`. Every change adds or updates tests. Never delete or skip a test to get green.
 
 ## Completion report

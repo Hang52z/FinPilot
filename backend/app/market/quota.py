@@ -15,8 +15,9 @@ from app.market.provider import QuotaExceeded
 class ProviderLimits:
     requests_per_hour: int
     requests_per_day: int
-    symbols_per_month: int
-    bytes_per_month: int
+    # None: the plan has no such limit.
+    symbols_per_month: int | None = None
+    bytes_per_month: int | None = None
 
 
 def utcnow() -> datetime:
@@ -58,11 +59,12 @@ class UsageGuard:
                 raise QuotaExceeded("daily request limit")
 
             this_month = (mine, ProviderUsage.requested_at >= month_start)
-            used_bytes = db.scalar(select(func.sum(ProviderUsage.bytes)).where(*this_month)) or 0
-            if used_bytes >= self._limits.bytes_per_month:
-                raise QuotaExceeded("monthly bandwidth limit")
+            if self._limits.bytes_per_month is not None:
+                q = select(func.sum(ProviderUsage.bytes)).where(*this_month)
+                if (db.scalar(q) or 0) >= self._limits.bytes_per_month:
+                    raise QuotaExceeded("monthly bandwidth limit")
 
-            if symbol is not None:
+            if symbol is not None and self._limits.symbols_per_month is not None:
                 symbols = select(ProviderUsage.symbol).where(
                     *this_month, ProviderUsage.symbol.is_not(None)
                 )

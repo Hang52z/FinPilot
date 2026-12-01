@@ -28,6 +28,7 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-finpilot}:${POSTGRES_PASSWORD:-finpilot}@db:5432/${POSTGRES_DB:-finpilot}
       CORS_ORIGINS: ${CORS_ORIGINS:-[]}
       TIINGO_API_KEY: ${TIINGO_API_KEY:-}
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
     ports:
       - "8000:8000"
     volumes:

@@ -61,3 +61,12 @@ def test_other_providers_do_not_count(db: Session) -> None:
     for _ in range(3):
         other.record("prices", "NVDA", 200, 10)
     guard().check("NVDA")
+
+
+def test_limits_a_plan_does_not_have_are_not_enforced(db: Session) -> None:
+    g = guard(limits=ProviderLimits(requests_per_hour=100, requests_per_day=100))
+    for symbol in ("A", "B", "C"):
+        g.check(symbol)
+        g.record("facts", symbol, 200, 10**12)
+
+    g.check("D")

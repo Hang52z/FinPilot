@@ -18,13 +18,16 @@ PostgreSQL 16
 |---|---|
 | `core` | Config, database session, error contract, health |
 | `market` | Securities, daily prices, provider access, plan limits, watchlist |
+| `fundamentals` | SEC filings index, reported financial facts, financial statement math, valuation ratios |
 
 ## Boundaries
 
 - The app talks only to the API. It never reaches the database or holds server secrets.
 - Configuration is read once, in `backend/app/core/config.py`, from environment variables.
 - Schema changes go through Alembic migrations in `backend/migrations/versions/`.
-- External data comes only through a provider interface (`market/provider.py`); see `docs/data-sources.md`.
+- External data comes only through a provider interface (`market/provider.py`,
+  `fundamentals/provider.py`); see `docs/data-sources.md`.
+- `fundamentals` reads stored prices from `market` (never the reverse) and never calls the price provider.
 - Backend modules are added per phase under `backend/app/<module>/`; `core/` holds shared infrastructure only.
 
 ## Environments

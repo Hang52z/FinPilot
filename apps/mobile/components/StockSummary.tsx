@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { StatGrid } from '@/components/StatGrid';
 import { formatCompact, formatPrice } from '@/features/market/format';
 import type { TranslationKey } from '@/i18n';
 import type { Stock, StockStats } from '@/services/market';
@@ -36,24 +37,12 @@ export function StockSummary({ stock }: { stock: Stock }) {
   return (
     <View style={{ gap: spacing.lg }}>
       {stats ? (
-        <View style={styles.grid}>
-          {cells(stock.currency, i18n.language).map(([key, value]) => (
-            <View
-              key={key}
-              style={[
-                styles.cell,
-                { paddingVertical: spacing.sm + 2, borderColor: colors.border, gap: spacing.sm },
-              ]}
-            >
-              <Text style={[typography.caption, styles.cellLabel, { color: colors.textSecondary }]}>
-                {t(key)}
-              </Text>
-              <Text style={[typography.caption, styles.numbers, { color: colors.text }]}>
-                {value(stats) ?? '—'}
-              </Text>
-            </View>
-          ))}
-        </View>
+        <StatGrid
+          stats={cells(stock.currency, i18n.language).map(([key, value]) => ({
+            label: t(key),
+            value: value(stats),
+          }))}
+        />
       ) : null}
 
       {stock.description ? (
@@ -88,15 +77,5 @@ export function StockSummary({ stock }: { stock: Stock }) {
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
-  cell: {
-    flexBasis: '45%',
-    flexGrow: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  cellLabel: { flexShrink: 1 },
-  numbers: { fontVariant: ['tabular-nums'] },
   about: { lineHeight: 24 },
 });

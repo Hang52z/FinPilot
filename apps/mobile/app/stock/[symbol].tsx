@@ -7,7 +7,9 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { Change } from '@/components/Change';
 import { ErrorRow } from '@/components/ErrorRow';
 import { PageHeader } from '@/components/PageHeader';
+import { Fundamentals } from '@/components/Fundamentals';
 import { PriceChart, type ChartPoint } from '@/components/PriceChart';
+import { Segmented } from '@/components/Segmented';
 import { StockSummary } from '@/components/StockSummary';
 import { rangeChangePct } from '@/features/market/chart';
 import {
@@ -49,7 +51,7 @@ export default function StockScreen() {
   const { symbol: raw } = useLocalSearchParams<{ symbol: string }>();
   const symbol = String(raw).toUpperCase();
   const { t, i18n } = useTranslation();
-  const { colors, spacing, radius, typography } = useTheme();
+  const { colors, spacing, typography } = useTheme();
   const { wide, chartHeight } = useLayout();
   const [range, setRange] = useState<Range>('1Y');
   const stock = useStock(symbol);
@@ -133,40 +135,18 @@ export default function StockScreen() {
         ) : null}
 
         <View style={styles.rangeRow}>
-          <View
-            accessibilityRole="tablist"
-            style={[styles.ranges, { backgroundColor: colors.surface, borderRadius: radius.md }]}
-          >
-            {RANGES.map((r) => {
-              const selected = r === range;
-              return (
-                <Pressable
-                  key={r}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                  onPress={() => setRange(r)}
-                  style={[
-                    styles.range,
-                    { borderRadius: radius.sm },
-                    selected && { backgroundColor: colors.background },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      typography.caption,
-                      { color: selected ? colors.text : colors.textSecondary },
-                    ]}
-                  >
-                    {t(`market.ranges.${r}`)}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Segmented
+            options={RANGES}
+            value={range}
+            onChange={setRange}
+            label={(r) => t(`market.ranges.${r}`)}
+          />
           <Change pct={rangePct} style={typography.caption} />
         </View>
 
         {stock.data ? <StockSummary stock={stock.data} /> : null}
+
+        <Fundamentals symbol={symbol} enabled={!stock.isPending} />
 
         {last && stock.data ? (
           <Text style={[typography.caption, { color: colors.textSecondary }]}>
@@ -187,6 +167,4 @@ const styles = StyleSheet.create({
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' },
   numbers: { fontVariant: ['tabular-nums'] },
   rangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  ranges: { flexDirection: 'row', padding: 2 },
-  range: { paddingHorizontal: 12, paddingVertical: 6 },
 });

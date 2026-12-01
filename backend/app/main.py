@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core import health
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
+from app.fundamentals.router import fundamentals
 from app.market.router import market, watchlist
 
 API_PREFIX = "/api/v1"
@@ -31,6 +32,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(market, prefix=API_PREFIX)
     app.include_router(watchlist, prefix=API_PREFIX)
+    app.include_router(fundamentals, prefix=API_PREFIX)
     return app
 
 

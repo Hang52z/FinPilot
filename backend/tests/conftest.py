@@ -1,6 +1,8 @@
+import json
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +10,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import get_engine
+from app.fundamentals.provider import CompanyRef, Fact, Filing
+from app.fundamentals.router import get_filings_provider
+from app.fundamentals.sec import parse_facts, parse_filings
 from app.main import create_app
 from app.market import service as market_service
 from app.market.provider import DailyBar, ProviderUnavailable, SearchResult, SecurityInfo
@@ -28,7 +33,10 @@ def db() -> Iterator[Session]:
     engine = get_engine()
     with engine.begin() as conn:
         conn.execute(
-            text("TRUNCATE securities, market_prices, watchlists, provider_usage RESTART IDENTITY")
+            text(
+                "TRUNCATE securities, market_prices, watchlists, provider_usage,"
+                " companies, filings, financial_facts RESTART IDENTITY"
+            )
         )
     market_service.clear_search_cache()
     with sessionmaker(bind=engine)() as session:
@@ -111,6 +119,54 @@ def provider() -> FakeProvider:
     return FakeProvider()
 
 
+SEC_FIXTURES = Path(__file__).parent / "fixtures" / "sec"
+NVDA_CIK = 1045810
+
+
+def sec_fixture(name: str) -> dict[str, object]:
+    data: dict[str, object] = json.loads((SEC_FIXTURES / name).read_text(), parse_float=Decimal)
+    return data
+
+
+class FakeFilingsProvider:
+    """In-memory FilingsProvider serving real NVIDIA SEC data (trimmed); records calls."""
+
+    name = "sec"
+
+    def __init__(self) -> None:
+        self.companies = {"NVDA": CompanyRef(NVDA_CIK, "NVIDIA CORP")}
+        self.filings: dict[int, list[Filing]] = {
+            NVDA_CIK: parse_filings(sec_fixture("submissions_nvda.json"))
+        }
+        self.facts: dict[int, list[Fact]] = {
+            NVDA_CIK: parse_facts(sec_fixture("companyfacts_nvda.json"))
+        }
+        self.calls: list[tuple[str, str]] = []
+        self.unavailable = False
+
+    def _call(self, kind: str, arg: object) -> None:
+        self.calls.append((kind, str(arg)))
+        if self.unavailable:
+            raise ProviderUnavailable()
+
+    def lookup(self, symbol: str) -> CompanyRef | None:
+        self._call("lookup", symbol)
+        return self.companies.get(symbol)
+
+    def get_filings(self, cik: int) -> list[Filing]:
+        self._call("filings", cik)
+        return self.filings.get(cik, [])
+
+    def get_facts(self, cik: int) -> list[Fact]:
+        self._call("facts", cik)
+        return self.facts.get(cik, [])
+
+
+@pytest.fixture
+def sec() -> FakeFilingsProvider:
+    return FakeFilingsProvider()
+
+
 @pytest.fixture
 def clock() -> list[datetime]:
     """Mutable current time: tests move it with `clock[0] = ...`."""
@@ -118,9 +174,12 @@ def clock() -> list[datetime]:
 
 
 @pytest.fixture
-def api(db: Session, provider: FakeProvider, clock: list[datetime]) -> Iterator[TestClient]:
+def api(
+    db: Session, provider: FakeProvider, sec: FakeFilingsProvider, clock: list[datetime]
+) -> Iterator[TestClient]:
     app = create_app()
     app.dependency_overrides[get_provider] = lambda: provider
+    app.dependency_overrides[get_filings_provider] = lambda: sec
     now: Callable[[], datetime] = lambda: clock[0]  # noqa: E731
     app.dependency_overrides[get_clock] = lambda: now
     with TestClient(app) as c:
