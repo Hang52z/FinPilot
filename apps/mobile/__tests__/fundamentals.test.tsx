@@ -27,6 +27,8 @@ const market = {
   'GET /watchlist': { items: [], source: 'tiingo', fetched_at: null },
   'GET /market/stocks/NVDA': stock,
   'GET /market/stocks/NVDA/history': history,
+  // Valuation is covered in valuation.test.tsx.
+  'GET /valuation/NVDA': () => ({ status: 404, body: { error: 'company_not_found' } }),
 };
 const error = (status: number, code: string) => () => ({ status, body: { error: code } });
 

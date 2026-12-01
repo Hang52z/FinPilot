@@ -327,6 +327,21 @@ def latest_shares(facts: Iterable[Fact]) -> tuple[date, Value] | None:
     return None
 
 
+def split_factor(splits: Sequence[tuple[date, Decimal]], since: date, until: date) -> Decimal:
+    """Multiplier that converts a share count on `since` into shares on `until`.
+
+    A split on day D takes effect at the open of D, so it applies when since < D <= until.
+    Going back in time (until < since) undoes the splits in between.
+    """
+    factor = Decimal(1)
+    for day, split in splits:
+        if since < day <= until:
+            factor *= split
+        elif until < day <= since:
+            factor /= split
+    return factor
+
+
 def valuation(
     quarters: Sequence[Period],
     facts: Iterable[Fact],
@@ -354,11 +369,9 @@ def valuation(
         return base
     price_date, close = price
     shares_date, count = shares
-    factor = Decimal(1)
-    for day, split in splits:
-        if shares_date < day <= price_date:
-            factor *= split
-    market_cap = (close * count.value * factor).quantize(Decimal(1))
+    market_cap = (close * count.value * split_factor(splits, shares_date, price_date)).quantize(
+        Decimal(1)
+    )
 
     def ratio(earnings: Decimal | None) -> Decimal | None:
         if earnings is None or earnings <= 0:

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Phase 3 — Valuation Engine
+
+- Three-stage DCF from trailing-twelve-month free cash flow (else the last fiscal year): high growth,
+  linear fade to terminal growth, Gordon terminal value; equity = enterprise value + cash − debt.
+- Bear / base / bull scenarios (high growth ∓ 5 points) and a discount rate × terminal growth
+  sensitivity grid.
+- Reverse DCF: the growth the current price implies, next to 3- and 5-year revenue and 3-year FCF CAGR.
+- Relative valuation: P/E and P/FCF at each of the last ten fiscal year ends (close and share count
+  known then, split-adjusted), their median and range, and the value at the median.
+- Peer comparison: user-chosen peers (up to five, remembered on the device) with their trailing
+  P/E and P/FCF and the value at the peer median.
+- `GET /api/v1/valuation/{symbol}` (assumptions as query parameters, validated; terminal growth must
+  be below the discount rate) and `/valuation/{symbol}/peers`. Nothing is stored: results are
+  recomputed and reproducible.
+- Stock page: Valuation section with scenarios, editable assumptions, sensitivity, reverse DCF,
+  multiples and peers; labelled as model estimates, not price targets.
+
 ### Phase 2 — Financial Fundamentals
 
 - SEC EDGAR provider: ticker → CIK, 10-K/10-Q/8-K filing index and XBRL company facts, stored in

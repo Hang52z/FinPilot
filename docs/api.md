@@ -153,3 +153,93 @@ Default `annual`. Periods are oldest first.
               "report_date": "2026-07-26", "accepted_at": "2026-08-26T20:36:00Z", "items": [],
               "url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000075/nvda-20260726.htm"}]}
 ```
+
+## Valuation
+
+Model estimates from SEC financials, the latest stored daily close and the given assumptions. Nothing
+is stored: the same data and assumptions always give the same result. Not price targets.
+
+### `GET /valuation/{symbol}`
+
+Optional query parameters (each left out takes its default; rates are percents, up to 2 decimals):
+
+| Parameter | Default | Allowed |
+|---|---|---|
+| `growth` | 3-year revenue CAGR kept within 0–20; 5 without three years of revenue | −50 to 100 |
+| `high_growth_years` | 5 | 1 to 15 (whole) |
+| `fade_years` | 5 | 0 to 15 (whole) |
+| `discount_rate` | 9 | 1 to 30 |
+| `terminal_growth` | 2.5 | −5 to 5, and below `discount_rate` |
+
+An invalid value is `422 {"error": "invalid_request", "fields": ["query.<name>"]}`; terminal growth
+not below the discount rate (given or default) is reported on `query.terminal_growth`.
+
+```json
+{
+  "symbol": "NVDA", "name": "NVIDIA CORP", "currency": "USD",
+  "price": "180.0000", "price_date": "2026-11-25",
+  "shares": {"reported": {"value": "24100000000", "concept": "EntityCommonStockSharesOutstanding", ...},
+             "date": "2026-08-21", "split_adjusted": "24100000000"},
+  "base_cash_flow": {"value": "127006000000", "basis": "ttm", "end": "2026-07-26"},
+  "net_cash": {"value": "-10923000000", "end": "2026-07-26", "cash": {...}, "debt": {...}},
+  "assumptions": {"growth": "20", "high_growth_years": 5, "fade_years": 5,
+                  "discount_rate": "9", "terminal_growth": "2.5"},
+  "defaults": {...}, "limits": {"growth": {"min": "-50", "max": "100"}, ...},
+  "dcf": {"per_share": "217.78", "upside": "20.99", "enterprise_value": "...", "equity_value": "...",
+          "terminal_value": "...", "terminal_present_value": "...",
+          "years": [{"year": 1, "growth": "20.00", "cash_flow": "...", "present_value": "..."}]},
+  "unavailable": null,
+  "scenarios": [{"name": "bear", "growth": "15", "per_share": "166.26", "upside": "-7.63"}, ...],
+  "sensitivity": {"discount_rates": ["7", "8", "9", "10", "11"],
+                  "terminal_growths": ["1.5", "2.0", "2.5", "3.0", "3.5"],
+                  "per_share": [["277.13", ...], ...]},
+  "reverse_dcf": {"implied_growth": "16.12", "revenue_cagr_3y": "100.05",
+                  "revenue_cagr_5y": "66.90", "fcf_cagr_3y": null},
+  "relative": {
+    "pe": {"current": "22.49", "median": "47.75", "low": "37.98", "high": "51.27",
+           "implied_per_share": "382.15"},
+    "price_to_fcf": {...},
+    "years": [{"fiscal_year": 2026, "end": "2026-01-25", "price": "187.6700",
+               "market_cap": "4560381000000", "pe": "37.98", "price_to_fcf": "47.17"}]
+  },
+  "source": "sec", "fetched_at": "2026-11-26T01:00:00Z", "computed_at": "2026-11-26T01:00:05Z"
+}
+```
+
+- **DCF**: free cash flow grows at `growth` for `high_growth_years`, fades linearly to
+  `terminal_growth` over `fade_years`, then grows at `terminal_growth` forever. Year-end cash flows
+  are discounted at `discount_rate`. Equity value = enterprise value + `net_cash`; per share divides
+  by `shares.split_adjusted` (the reported count moved to `price_date` across splits).
+- `base_cash_flow` is the trailing twelve months (`basis: "ttm"`) when four consecutive quarters
+  exist, else the last fiscal year (`"annual"`).
+- `net_cash` = cash − long-term debt from the latest balance sheet; a part not reported is `null`
+  and left out. With neither reported, `net_cash` is `null` and equity value equals enterprise value.
+- `dcf` is `null` with `unavailable` = `no_shares`, `no_cash_flow` or `negative_cash_flow`; then
+  `scenarios` is empty and `sensitivity` and `implied_growth` are `null`. Relative values remain.
+- **Scenarios**: bear and bull move `growth` by ∓5 points; everything else is unchanged.
+- **Sensitivity**: rows are terminal growth (±1 point), columns the discount rate (±2 points); cells
+  where terminal growth is not below the rate are `null`.
+- `upside` is percent versus `price`; `null` without a stored price.
+- **Reverse DCF**: `implied_growth` is the `growth` at which the per-share value equals `price`, other
+  assumptions as given; `null` outside −50 to 100 or without a price. CAGRs compare fiscal years.
+- **Relative**: for each of the last ten fiscal years, market cap = the last close on or up to a week
+  before the year end × the latest share count filed by that annual report, adjusted for splits
+  between the two dates. Multiples are `null` for losses or missing values. `current` is the trailing
+  P/E and P/FCF from `/fundamentals`; `implied_per_share` applies the historical median to trailing
+  results.
+
+### `GET /valuation/{symbol}/peers?symbols=AMD&symbols=AVGO`
+
+1–5 symbols; duplicates and the company itself are ignored. Peers' prices and filings are loaded when
+not yet stored (this uses provider quota). A peer that cannot be loaded has `error` set to its code.
+
+```json
+{"symbol": "NVDA", "computed_at": "...",
+ "peers": [{"symbol": "AMD", "name": "ADVANCED MICRO DEVICES INC", "price": "120.0000",
+            "price_date": "2026-11-25", "market_cap": "...", "pe": "40.12", "price_to_fcf": "35.50",
+            "error": null}],
+ "pe": {"median": "40.12", "implied_per_share": "321.07"},
+ "price_to_fcf": {"median": "35.50", "implied_per_share": "187.09"}}
+```
+
+`implied_per_share` applies the peers' median multiple to the company's trailing results.

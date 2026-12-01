@@ -2,7 +2,7 @@
 
 AI financial research app for iOS, Android and the web. Research only — it never places trades.
 
-Status: **Phase 2 — Financial Fundamentals**. See [PLAN.md](PLAN.md) for the roadmap.
+Status: **Phase 3 — Valuation Engine**. See [PLAN.md](PLAN.md) for the roadmap.
 
 ## Requirements
 

@@ -11,6 +11,7 @@ import { Fundamentals } from '@/components/Fundamentals';
 import { PriceChart, type ChartPoint } from '@/components/PriceChart';
 import { Segmented } from '@/components/Segmented';
 import { StockSummary } from '@/components/StockSummary';
+import { Valuation } from '@/components/Valuation';
 import { rangeChangePct } from '@/features/market/chart';
 import {
   errorKey,
@@ -147,6 +148,8 @@ export default function StockScreen() {
         {stock.data ? <StockSummary stock={stock.data} /> : null}
 
         <Fundamentals symbol={symbol} enabled={!stock.isPending} />
+
+        <Valuation symbol={symbol} enabled={!stock.isPending} />
 
         {last && stock.data ? (
           <Text style={[typography.caption, { color: colors.textSecondary }]}>

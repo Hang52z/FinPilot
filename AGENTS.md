@@ -9,7 +9,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 3. [docs/architecture.md](docs/architecture.md) and [docs/api.md](docs/api.md).
 4. [docs/decisions/](docs/decisions/) — why things are the way they are.
 
-**Current phase: 2 — Financial Fundamentals (complete).** Do not start work from a later phase unless asked.
+**Current phase: 3 — Valuation Engine (complete).** Do not start work from a later phase unless asked.
 
 ## Principles
 
@@ -62,6 +62,10 @@ Add mobile packages with `npx expo install <pkg>` so versions match the Expo SDK
 | `fundamentals/sync.py` | Filing index upsert; facts replaced only when a new periodic report may be in them. |
 | `fundamentals/service.py` | Use cases: fundamentals, filings; freshness rule; row lock; stored-data fallback. |
 | `fundamentals/router.py` | `/fundamentals/*` routes; dependency `get_filings_provider`. |
+| `valuation/dcf.py` | Pure math: three-stage DCF, reverse DCF (bisection), sensitivity grid, CAGR. |
+| `valuation/relative.py` | Pure math: historical P/E and P/FCF at each fiscal year end, ranges, implied value. |
+| `valuation/service.py` | Use cases: valuation with default or given assumptions; peer comparison. Stateless. |
+| `valuation/router.py` | `/valuation/*` routes; query-parameter validation of assumptions. |
 
 New business modules go in `backend/app/<module>/` (e.g. `market/`) with their own router,
 models, schemas and service. No circular imports between modules. All financial math lives in the backend.
@@ -76,8 +80,10 @@ models, schemas and service. No circular imports between modules. All financial 
 | `services/api.ts` | The only place that calls `fetch`. `ApiError.code` carries the backend error code. |
 | `services/market.ts` | Market and watchlist endpoints and their types. |
 | `services/fundamentals.ts` | Fundamentals and filings endpoints and their types. |
+| `services/valuation.ts` | Valuation and peer endpoints and their types. |
 | `features/market/` | Pure logic: formatting, error-code → message, chart path math. |
 | `features/fundamentals/` | Pure logic: money/percent/period formatting, filing kinds, bar chart math. |
+| `features/valuation/` | Pure logic: assumption validation (mirrors the API limits), rate/multiple formatting. |
 | `theme/` | Design tokens, `useTheme()`, `useLayout()` (wide vs phone) and `contentColumn`. Never hard-code colors, spacing, radius or widths. |
 | `i18n/` | `en.ts` (source of truth, default) and `zh.ts`. Every UI string uses `t()`. |
 | `public/` | Copied as-is into the web build (`_headers` for Cloudflare Pages). |
@@ -95,6 +101,8 @@ models, schemas and service. No circular imports between modules. All financial 
 - **Financial data**: every value carries the concept and filing (accession) it came from; report
   period (`end`) and filing date (`filed`) are separate fields. Use only facts filed on or before the
   date being analysed (`metrics.build_periods(..., as_of)`). Missing values stay `null`, never zero.
+- **Valuation**: model math is pure, deterministic and in `valuation/`; no LLM. Results are estimates
+  from visible assumptions, never presented as price targets. Rates in the API are percents.
 - **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`);
   app tests mock `fetch` with `test-utils/mockApi.ts`. Every change adds or updates tests. Never delete or skip a test to get green.
 

@@ -6,6 +6,7 @@ from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.fundamentals.router import fundamentals
 from app.market.router import market, watchlist
+from app.valuation.router import valuation
 
 API_PREFIX = "/api/v1"
 # In development the web app may run on any local port (Expo picks the next free one).
@@ -33,6 +34,7 @@ def create_app() -> FastAPI:
     app.include_router(market, prefix=API_PREFIX)
     app.include_router(watchlist, prefix=API_PREFIX)
     app.include_router(fundamentals, prefix=API_PREFIX)
+    app.include_router(valuation, prefix=API_PREFIX)
     return app
 
 

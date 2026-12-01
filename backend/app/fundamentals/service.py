@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -50,7 +51,7 @@ def filing_url(cik: int, accession: str, document: str | None) -> str:
     return f"{ARCHIVES_URL}/{cik}/{accession.replace('-', '')}/{document or ''}"
 
 
-def _reported(value: Value | None) -> ReportedValue | None:
+def reported_value(value: Value | None) -> ReportedValue | None:
     if value is None:
         return None
     return ReportedValue(
@@ -68,22 +69,34 @@ def _period_out(p: Period) -> PeriodOut:
         filed=p.filed,
         form=p.form,
         accession=p.accession,
-        revenue=_reported(v.get("revenue")),
-        gross_profit=_reported(v.get("gross_profit")),
-        operating_income=_reported(v.get("operating_income")),
-        net_income=_reported(v.get("net_income")),
-        eps_diluted=_reported(v.get("eps_diluted")),
-        diluted_shares=_reported(v.get("diluted_shares")),
-        operating_cash_flow=_reported(v.get("operating_cash_flow")),
-        capital_expenditure=_reported(v.get("capital_expenditure")),
-        free_cash_flow=_reported(v.get("free_cash_flow")),
-        cash=_reported(v.get("cash")),
-        long_term_debt=_reported(v.get("long_term_debt")),
+        revenue=reported_value(v.get("revenue")),
+        gross_profit=reported_value(v.get("gross_profit")),
+        operating_income=reported_value(v.get("operating_income")),
+        net_income=reported_value(v.get("net_income")),
+        eps_diluted=reported_value(v.get("eps_diluted")),
+        diluted_shares=reported_value(v.get("diluted_shares")),
+        operating_cash_flow=reported_value(v.get("operating_cash_flow")),
+        capital_expenditure=reported_value(v.get("capital_expenditure")),
+        free_cash_flow=reported_value(v.get("free_cash_flow")),
+        cash=reported_value(v.get("cash")),
+        long_term_debt=reported_value(v.get("long_term_debt")),
         gross_margin=p.percents.get("gross_margin"),
         operating_margin=p.percents.get("operating_margin"),
         revenue_growth=p.percents.get("revenue_growth"),
         earnings_growth=p.percents.get("earnings_growth"),
     )
+
+
+@dataclass(frozen=True)
+class CompanyData:
+    """Everything stored for one company, for calculations in this and other modules."""
+
+    company: Company
+    facts: list[Fact]
+    annual: list[Period]
+    quarters: list[Period]
+    price: tuple[date, Decimal] | None  # latest stored daily close
+    splits: list[tuple[date, Decimal]]
 
 
 class FundamentalsService:
@@ -180,14 +193,26 @@ class FundamentalsService:
         price = (last, close.quantize(PRICE_STEP)) if close is not None else None
         return price, [(d, f) for d, f in splits]
 
-    def fundamentals(self, raw_symbol: str, kind: PeriodKind) -> FundamentalsOut:
+    def company_data(self, raw_symbol: str) -> CompanyData:
+        """Synced facts, annual and quarterly periods, and the latest stored close."""
         company = self._company(raw_symbol)
         self._ensure_fresh(company)
         facts = self._facts(company)
-        periods = build_periods(facts, kind, None)
-        quarters = periods if kind == "quarterly" else build_periods(facts, "quarterly", None)
         price, splits = self._price(company.symbol)
-        v = valuation(quarters, point_in_time(facts, None), price, splits)
+        return CompanyData(
+            company=company,
+            facts=facts,
+            annual=build_periods(facts, "annual", None),
+            quarters=build_periods(facts, "quarterly", None),
+            price=price,
+            splits=splits,
+        )
+
+    def fundamentals(self, raw_symbol: str, kind: PeriodKind) -> FundamentalsOut:
+        data = self.company_data(raw_symbol)
+        company = data.company
+        periods = data.annual if kind == "annual" else data.quarters
+        v = valuation(data.quarters, point_in_time(data.facts, None), data.price, data.splits)
         return FundamentalsOut(
             symbol=company.symbol,
             cik=company.cik,
@@ -198,7 +223,7 @@ class FundamentalsService:
             valuation=ValuationOut(
                 price=v.price,
                 price_date=v.price_date,
-                shares_outstanding=_reported(v.shares_outstanding),
+                shares_outstanding=reported_value(v.shares_outstanding),
                 shares_date=v.shares_date,
                 market_cap=v.market_cap,
                 ttm_end=v.ttm_end,
