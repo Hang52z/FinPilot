@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core import health
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
+from app.forecast.router import forecast
 from app.fundamentals.router import fundamentals
 from app.market.router import market, watchlist
 from app.valuation.router import valuation
@@ -35,6 +36,7 @@ def create_app() -> FastAPI:
     app.include_router(watchlist, prefix=API_PREFIX)
     app.include_router(fundamentals, prefix=API_PREFIX)
     app.include_router(valuation, prefix=API_PREFIX)
+    app.include_router(forecast, prefix=API_PREFIX)
     return app
 
 

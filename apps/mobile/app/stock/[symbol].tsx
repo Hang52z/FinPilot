@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { Change } from '@/components/Change';
 import { ErrorRow } from '@/components/ErrorRow';
+import { Forecast } from '@/components/Forecast';
 import { PageHeader } from '@/components/PageHeader';
 import { Fundamentals } from '@/components/Fundamentals';
 import { PriceChart, type ChartPoint } from '@/components/PriceChart';
@@ -146,6 +147,8 @@ export default function StockScreen() {
         </View>
 
         {stock.data ? <StockSummary stock={stock.data} /> : null}
+
+        <Forecast symbol={symbol} enabled={!stock.isPending} />
 
         <Fundamentals symbol={symbol} enabled={!stock.isPending} />
 

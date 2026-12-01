@@ -5,7 +5,8 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import get_settings
 from app.core.db import Base
-from app.fundamentals import models as fundamentals_models  # noqa: F401  (register tables)
+from app.forecast import models as forecast_models  # noqa: F401  (register tables)
+from app.fundamentals import models as fundamentals_models  # noqa: F401
 from app.market import models as market_models  # noqa: F401
 
 config = context.config

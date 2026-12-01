@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Phase 4 — Quantitative Forecast Engine
+
+- Return statistics from five years of adjusted closes: log returns, historical and rolling (21/63-day)
+  volatility, drawdowns, skewness, excess kurtosis, outlier days and data gaps.
+- Models: random walk, GBM, historical bootstrap and GARCH(1,1) with Student-t innovations (maximum
+  likelihood; falls back to GBM, visibly, when it cannot be fitted).
+- Monte Carlo: 10,000 paths by default, up to 100,000; horizons of 7, 30, 90 and 180 trading days.
+- Outputs: P5–P95 price quantiles for every day, expected return, volatility, probability of loss,
+  probability of a 10% fall, 95% VaR and CVaR, max drawdown distribution, and, for a target price,
+  the probability of ending beyond it versus reaching it at any time.
+- Runs are stored insert-only (`forecasts`) with seed, parameters, generation time and data cut-off,
+  reused on the same data and never overwritten. `GET /api/v1/forecast/{symbol}`.
+- New dependencies: NumPy and SciPy.
+- Stock page: Forecast section with a fan chart, horizon and model tabs, risk measures, target price
+  probabilities and model details; marked as not yet validated and not a trading signal.
+
 ### Phase 3 — Valuation Engine
 
 - Three-stage DCF from trailing-twelve-month free cash flow (else the last fiscal year): high growth,

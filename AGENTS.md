@@ -9,7 +9,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 3. [docs/architecture.md](docs/architecture.md) and [docs/api.md](docs/api.md).
 4. [docs/decisions/](docs/decisions/) — why things are the way they are.
 
-**Current phase: 3 — Valuation Engine (complete).** Do not start work from a later phase unless asked.
+**Current phase: 4 — Quantitative Forecast Engine (complete).** Do not start work from a later phase unless asked.
 
 ## Principles
 
@@ -66,6 +66,11 @@ Add mobile packages with `npx expo install <pkg>` so versions match the Expo SDK
 | `valuation/relative.py` | Pure math: historical P/E and P/FCF at each fiscal year end, ranges, implied value. |
 | `valuation/service.py` | Use cases: valuation with default or given assumptions; peer comparison. Stateless. |
 | `valuation/router.py` | `/valuation/*` routes; query-parameter validation of assumptions. |
+| `forecast/returns.py` | Pure math: log returns, rolling volatility, drawdowns, distribution and data-quality statistics. |
+| `forecast/garch.py` | GARCH(1,1)-t maximum-likelihood fit; `FitError` when unusable. |
+| `forecast/simulation.py` | Monte Carlo paths (random walk, GBM, bootstrap, GARCH), summary measures, target probabilities. |
+| `forecast/service.py` | Use case: fit, simulate, store an insert-only run; reuse stored runs; GARCH → GBM fallback. |
+| `forecast/router.py` | `/forecast/{symbol}`. |
 
 New business modules go in `backend/app/<module>/` (e.g. `market/`) with their own router,
 models, schemas and service. No circular imports between modules. All financial math lives in the backend.
@@ -81,9 +86,11 @@ models, schemas and service. No circular imports between modules. All financial 
 | `services/market.ts` | Market and watchlist endpoints and their types. |
 | `services/fundamentals.ts` | Fundamentals and filings endpoints and their types. |
 | `services/valuation.ts` | Valuation and peer endpoints and their types. |
+| `services/forecast.ts` | Forecast endpoint and its types. |
 | `features/market/` | Pure logic: formatting, error-code → message, chart path math. |
 | `features/fundamentals/` | Pure logic: money/percent/period formatting, filing kinds, bar chart math. |
 | `features/valuation/` | Pure logic: assumption validation (mirrors the API limits), rate/multiple formatting. |
+| `features/forecast/` | Pure logic: fan chart geometry, target price parsing, parameter formatting. |
 | `theme/` | Design tokens, `useTheme()`, `useLayout()` (wide vs phone) and `contentColumn`. Never hard-code colors, spacing, radius or widths. |
 | `i18n/` | `en.ts` (source of truth, default) and `zh.ts`. Every UI string uses `t()`. |
 | `public/` | Copied as-is into the web build (`_headers` for Cloudflare Pages). |
@@ -103,6 +110,9 @@ models, schemas and service. No circular imports between modules. All financial 
   date being analysed (`metrics.build_periods(..., as_of)`). Missing values stay `null`, never zero.
 - **Valuation**: model math is pure, deterministic and in `valuation/`; no LLM. Results are estimates
   from visible assumptions, never presented as price targets. Rates in the API are percents.
+- **Forecasts**: distributions, never a single predicted price. Runs are insert-only rows with seed,
+  parameters, generation time and data cut-off. A model that cannot be fitted falls back visibly
+  (`used_model`, `fallback`), never silently. Show `validated: false` forecasts as unvalidated.
 - **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`);
   app tests mock `fetch` with `test-utils/mockApi.ts`. Every change adds or updates tests. Never delete or skip a test to get green.
 

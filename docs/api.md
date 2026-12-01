@@ -19,6 +19,7 @@ Base path: `/api/v1`. JSON only. Interactive docs at `/docs` outside production.
 | `provider_quota_exceeded` | 503 | A plan limit was reached and nothing is stored for this request |
 | `provider_not_configured` | 503 | No provider API key is set and nothing is stored for this request |
 | `company_not_found` | 404 | The symbol has no SEC registrant (e.g. most ETFs) |
+| `insufficient_history` | 422 | Too few stored closes for a forecast (about a year is needed) |
 
 When the provider fails but data is stored, endpoints return the stored data with `200`; its
 `date` / `as_of` / `fetched_at` show how old it is.
@@ -243,3 +244,59 @@ not yet stored (this uses provider quota). A peer that cannot be loaded has `err
 ```
 
 `implied_per_share` applies the peers' median multiple to the company's trailing results.
+
+## Forecast
+
+Distributions of future prices from statistical models fitted to stored daily closes. They describe
+uncertainty, not a predicted price, and are not validated until Phase 5 (`validated: false`).
+
+### `GET /forecast/{symbol}?model=garch&horizon=30&paths=10000&target=180`
+
+| Parameter | Default | Allowed |
+|---|---|---|
+| `model` | `garch` | `garch`, `gbm`, `bootstrap`, `random_walk` |
+| `horizon` | `30` | `7`, `30`, `90`, `180` trading days |
+| `paths` | `10000` | 1,000 to 100,000, in steps of 1,000 |
+| `target` | none | a positive price, up to 4 decimals |
+
+```json
+{
+  "symbol": "NVDA", "model": "garch", "used_model": "garch", "fallback": null,
+  "horizon": 30, "paths": 10000, "seed": 4823019348120934,
+  "price": "152.5500", "data_from": "2021-11-30", "data_as_of": "2026-11-30",
+  "statistics": {"observations": 1254, "mean_daily_return": "0.1232", "annual_volatility": "53.33",
+                 "rolling_volatility_21d": "124.78", "rolling_volatility_63d": "75.42",
+                 "skewness": "0.55", "excess_kurtosis": "6.61", "max_drawdown": "65.61",
+                 "current_drawdown": "36.24", "outliers": 4, "gaps": 0},
+  "parameters": {"mu": 0.001874, "sigma": 0.033595, "omega": 2.0e-05, "alpha": 0.0591,
+                 "beta": 0.9244, "nu": 5.847, "persistence": 0.9835, "half_life": 41.65, ...},
+  "quantiles": {"p5": "88.6192", "p25": "128.6363", "p50": "161.1930", "p75": "202.3343", "p95": "289.4314"},
+  "bands": [{"day": 1, "p5": "...", "p25": "...", "p50": "...", "p75": "...", "p95": "..."}],
+  "expected_return": "12.72", "volatility": "105.54",
+  "probability_of_loss": "43.36", "downside_probability": "31.36", "var": "41.91", "cvar": "51.62",
+  "max_drawdown": {"p50": "25.22", "p95": "52.11"},
+  "target": {"price": "200", "end_probability": "26.18", "touch_probability": "41.15"},
+  "validated": false, "source": "tiingo", "created_at": "2026-12-01T13:38:09Z"
+}
+```
+
+- **Data**: daily log returns of adjusted closes over the five years up to `data_as_of` (the data
+  cut-off; at least 251 closes, else `422 insufficient_history`). `price` is the last close. The
+  forecast uses stored closes only; the app requests it after the stock page has loaded prices.
+- **Models**: `random_walk` (normal, zero drift, historical volatility); `gbm` (normal, historical
+  mean and volatility); `bootstrap` (historical returns resampled); `garch` (GARCH(1,1) with Student-t
+  innovations, fitted by maximum likelihood). `parameters` are daily and per unit, at full precision.
+- **Fallback**: when GARCH cannot be fitted (no convergence, not stationary, flat prices), GBM is used
+  and named: `used_model: "gbm"`, `fallback: "garch_fit_failed"`. No other result is substituted.
+- **Outputs** (percents): quantiles of the price on the last day and, in `bands`, on every day;
+  `expected_return` is the mean simple return; `volatility` the annualised spread of simulated returns;
+  `probability_of_loss` ending below `price`; `downside_probability` ending 10% or more below it;
+  `var` / `cvar` the 95% value at risk and expected shortfall of the horizon return (losses, positive);
+  `max_drawdown` the median and 95th percentile of the deepest fall within each path.
+- **Target**: `end_probability` is ending at or beyond the target on the last day (above or below
+  `price`, by the target's side); `touch_probability` is reaching it on any day. Touch ≥ end.
+- **Stored runs**: each security, model, horizon, path count and `data_as_of` is simulated once and
+  stored with its seed and parameters (`forecasts` table, insert-only). Asking again returns the stored
+  run; a new close creates a new run and keeps the old one. A target re-runs the stored simulation
+  (same parameters and seed, so the same paths). Other horizons on the same data reuse the fit.
+- `seed` is below 2^53, so it is exact as a JSON number.
