@@ -30,6 +30,7 @@ const market = {
   'GET /fundamentals/NVDA': () => ({ status: 404, body: { error: 'company_not_found' } }),
   'GET /fundamentals/NVDA/filings': () => ({ status: 404, body: { error: 'company_not_found' } }),
   'GET /forecast/NVDA': () => ({ status: 422, body: { error: 'insufficient_history' } }),
+  'GET /strategies/NVDA': () => ({ status: 422, body: { error: 'insufficient_history' } }),
 };
 const error = (status: number, code: string) => () => ({ status, body: { error: code } });
 

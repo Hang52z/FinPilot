@@ -320,3 +320,96 @@ export const nvdaForecast = {
   source: 'tiingo',
   created_at: '2026-11-30T23:10:00Z',
 };
+
+const metrics = (crps: string, coverage: string, direction: string | null) => ({
+  count: 60,
+  mae: '9.80',
+  rmse: '12.40',
+  crps,
+  brier: '0.2410',
+  coverage_50: '48.33',
+  coverage_90: coverage,
+  directional_accuracy: direction,
+});
+
+const horizonResult = (horizon: number, validated: string[]) => ({
+  horizon,
+  selected: 'gbm',
+  models: [
+    ['random_walk', '6.90', '88.33', null],
+    ['gbm', '6.70', '90.00', '56.67'],
+    ['bootstrap', '6.80', '86.67', '55.00'],
+    ['garch', '7.10', '81.67', '53.33'],
+  ].map(([model, crps, coverage, direction]) => ({
+    model,
+    validation: metrics(crps as string, coverage as string, direction),
+    test: metrics(crps as string, coverage as string, direction),
+    validated: validated.includes(model as string),
+  })),
+});
+
+export const nvdaBacktest = {
+  symbol: 'NVDA',
+  status: 'complete',
+  run: {
+    version: '1',
+    seed: 1234567890123,
+    paths: 2000,
+    step: 21,
+    data_from: '2011-11-30',
+    data_as_of: '2026-11-25',
+    first_origin: '2016-11-28',
+    split_on: '2021-11-24',
+    last_origin: '2026-11-13',
+    origins: 120,
+    fallbacks: 0,
+    horizons: [
+      horizonResult(7, ['random_walk', 'gbm']),
+      horizonResult(30, ['random_walk', 'gbm', 'bootstrap']),
+      horizonResult(90, []),
+      horizonResult(180, []),
+    ],
+    started_at: '2026-11-26T01:00:00Z',
+    finished_at: '2026-11-26T01:00:40Z',
+  },
+  current: true,
+  live: [],
+  source: 'tiingo',
+};
+
+const strategy = (name: string, final: string, total: string, trades: number) => ({
+  strategy: name,
+  final_value: final,
+  contributed: '10000.00',
+  invested: '10000.00',
+  trades,
+  costs: `${(trades * 3.05).toFixed(2)}`,
+  total_return: total,
+  annual_return: '31.95',
+  max_drawdown: '66.34',
+  sharpe: '0.98',
+  sortino: '1.41',
+  cvar: '5.12',
+});
+
+export const nvdaStrategies = {
+  symbol: 'NVDA',
+  currency: 'USD',
+  years: 5,
+  mode: 'staged',
+  months: 12,
+  monthly: null,
+  contributed: '10000.00',
+  tranche: '20.00',
+  fee: '3',
+  slippage: '0.05',
+  dip: '10',
+  data_from: '2021-11-26',
+  data_as_of: '2026-11-25',
+  strategies: [
+    strategy('buy_and_hold', '40021.50', '300.22', 1),
+    strategy('dca', '35110.40', '251.10', 12),
+    strategy('dip_buying', '38900.00', '289.00', 5),
+  ],
+  source: 'tiingo',
+};

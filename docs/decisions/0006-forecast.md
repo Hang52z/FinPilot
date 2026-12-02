@@ -1,6 +1,6 @@
 # 0006 — Quantitative forecast engine
 
-Date: 2026-12-02 · Status: Accepted
+Date: 2026-12-02 · Status: Accepted; `validated` and model history are settled by [0007](0007-backtesting.md)
 
 ## Distributions, not price targets
 

@@ -20,7 +20,8 @@ PostgreSQL 16
 | `market` | Securities, daily prices, provider access, plan limits, watchlist |
 | `fundamentals` | SEC filings index, reported financial facts, financial statement math, valuation ratios |
 | `valuation` | DCF, reverse DCF, historical and peer multiples; stateless, computed on request |
-| `forecast` | Return statistics, GARCH fit, Monte Carlo price distributions; insert-only runs |
+| `forecast` | Return statistics, GARCH fit, Monte Carlo price distributions, walk-forward backtests and scores of past forecasts; insert-only runs |
+| `strategies` | Benchmark investment strategies replayed on stored closes with trading costs; stateless |
 
 ## Boundaries
 
@@ -31,6 +32,7 @@ PostgreSQL 16
   `fundamentals/provider.py`); see `docs/data-sources.md`.
 - `fundamentals` reads stored prices from `market` (never the reverse) and never calls the price provider.
 - `forecast` reads stored closes from `market` (never the reverse) and never calls the price provider.
+- `strategies` reads stored closes from `market` (never the reverse) and never calls the price provider.
 - `valuation` uses `fundamentals` and `market` (never the reverse). Only the peer comparison may load
   a peer's prices and filings through their services.
 - Backend modules are added per phase under `backend/app/<module>/`; `core/` holds shared infrastructure only.

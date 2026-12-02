@@ -12,6 +12,7 @@ import { Fundamentals } from '@/components/Fundamentals';
 import { PriceChart, type ChartPoint } from '@/components/PriceChart';
 import { Segmented } from '@/components/Segmented';
 import { StockSummary } from '@/components/StockSummary';
+import { Strategies } from '@/components/Strategies';
 import { Valuation } from '@/components/Valuation';
 import { rangeChangePct } from '@/features/market/chart';
 import {
@@ -149,6 +150,8 @@ export default function StockScreen() {
         {stock.data ? <StockSummary stock={stock.data} /> : null}
 
         <Forecast symbol={symbol} enabled={!stock.isPending} />
+
+        <Strategies symbol={symbol} enabled={!stock.isPending} />
 
         <Fundamentals symbol={symbol} enabled={!stock.isPending} />
 

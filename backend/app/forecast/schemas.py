@@ -88,6 +88,66 @@ class ForecastOut(BaseModel):
     cvar: Decimal  # percent: mean loss in the worst 5% of outcomes
     max_drawdown: DrawdownOut
     target: TargetOut | None
-    validated: bool  # false until the model passes backtesting (Phase 5)
+    validated: bool  # the latest backtest validated this model at this horizon
     source: str  # price data source
     created_at: datetime  # when this run was generated
+
+
+class MetricsOut(BaseModel):
+    """Forecasts scored against outcomes. Errors in percentage points of return."""
+
+    count: int
+    mae: Decimal  # median forecast vs outcome
+    rmse: Decimal
+    crps: Decimal  # whole distribution; lower is better
+    brier: Decimal  # probability of loss, 0 (perfect) to 1
+    coverage_50: Decimal  # percent of outcomes inside the 25-75% range
+    coverage_90: Decimal  # percent inside the 5-95% range
+    directional_accuracy: Decimal | None  # percent; null for models without drift
+
+
+class ModelBacktestOut(BaseModel):
+    model: ModelParam
+    validation: MetricsOut | None
+    test: MetricsOut | None
+    validated: bool  # test period: calibrated 90% range and CRPS no worse than the random walk
+
+
+class HorizonBacktestOut(BaseModel):
+    horizon: int
+    selected: ModelParam  # on the validation period: simplest model not beaten beyond chance
+    models: list[ModelBacktestOut]
+
+
+class BacktestRunOut(BaseModel):
+    version: str
+    seed: int
+    paths: int
+    step: int  # trading days between origins
+    data_from: date
+    data_as_of: date
+    first_origin: date
+    split_on: date  # first test origin; earlier origins are the validation period
+    last_origin: date
+    origins: int
+    fallbacks: int  # GARCH fits that fell back to GBM
+    horizons: list[HorizonBacktestOut]
+    started_at: datetime
+    finished_at: datetime
+
+
+class LiveOut(BaseModel):
+    """Stored forecasts whose horizon has passed, scored against the actual close."""
+
+    model: ModelParam
+    horizon: int
+    metrics: MetricsOut
+
+
+class BacktestOut(BaseModel):
+    symbol: str
+    status: Literal["none", "running", "complete", "failed"]  # of the latest attempt
+    run: BacktestRunOut | None  # the latest complete run
+    current: bool  # `run` uses the latest stored close
+    live: list[LiveOut]
+    source: str

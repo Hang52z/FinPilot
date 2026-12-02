@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Phase 5 — Backtesting & Model Evaluation
+
+- Walk-forward backtest of every forecast model: an origin every 21 trading days over ten years, each
+  fitted only to data up to it, scored at 7, 30, 90 and 180 days with MAE, RMSE, Brier score, CRPS,
+  50% and 90% interval coverage and directional accuracy.
+- Validation and test periods split in time, without outcomes crossing the split. A model is selected
+  on validation (a more complex model must beat a simpler one beyond chance) and validated on test
+  (calibrated 90% range, CRPS no worse than the random walk). The forecast's `validated` now comes
+  from the latest backtest.
+- Runs stored with seed, method version, settings and library versions, including failed runs
+  (`backtests`); stored forecasts scored against actual closes once their horizon has passed
+  (`forecast_evaluations`). `GET`/`POST /api/v1/forecast/{symbol}/backtest`.
+- Benchmark strategies: buy and hold, dollar-cost averaging and dip buying, with a fee per trade and
+  slippage, over 1, 3, 5 or 10 years. Three funding modes: a capital bought over 6, 12 or 24 months,
+  a capital spread over the whole period, or a fixed monthly amount. Total return, money-weighted
+  annual return (IRR), and time-weighted max drawdown, Sharpe, Sortino and daily CVaR.
+  `GET /api/v1/strategies/{symbol}`.
+- Stock page: a Backtest block in the Forecast section and a Strategies section with editable costs
+  and the survivorship-bias notice.
+- Not included: AUD/USD conversion (no exchange-rate source yet; Phase 6).
+
 ### Phase 4 — Quantitative Forecast Engine
 
 - Return statistics from five years of adjusted closes: log returns, historical and rolling (21/63-day)

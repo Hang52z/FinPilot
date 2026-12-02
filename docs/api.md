@@ -19,7 +19,7 @@ Base path: `/api/v1`. JSON only. Interactive docs at `/docs` outside production.
 | `provider_quota_exceeded` | 503 | A plan limit was reached and nothing is stored for this request |
 | `provider_not_configured` | 503 | No provider API key is set and nothing is stored for this request |
 | `company_not_found` | 404 | The symbol has no SEC registrant (e.g. most ETFs) |
-| `insufficient_history` | 422 | Too few stored closes for a forecast (about a year is needed) |
+| `insufficient_history` | 422 | Too few stored closes for a forecast or backtest (about a year is needed), or for the strategy period |
 
 When the provider fails but data is stored, endpoints return the stored data with `200`; its
 `date` / `as_of` / `fetched_at` show how old it is.
@@ -248,7 +248,8 @@ not yet stored (this uses provider quota). A peer that cannot be loaded has `err
 ## Forecast
 
 Distributions of future prices from statistical models fitted to stored daily closes. They describe
-uncertainty, not a predicted price, and are not validated until Phase 5 (`validated: false`).
+uncertainty, not a predicted price. `validated` is true only when the latest backtest validated the
+model at that horizon (see Backtest).
 
 ### `GET /forecast/{symbol}?model=garch&horizon=30&paths=10000&target=180`
 
@@ -300,3 +301,109 @@ uncertainty, not a predicted price, and are not validated until Phase 5 (`valida
   run; a new close creates a new run and keeps the old one. A target re-runs the stored simulation
   (same parameters and seed, so the same paths). Other horizons on the same data reuse the fit.
 - `seed` is below 2^53, so it is exact as a JSON number.
+
+### `GET /forecast/{symbol}/backtest` and `POST /forecast/{symbol}/backtest`
+
+Walk-forward backtest of every model. `POST` starts one on the latest stored closes and returns `202`
+with `status: "running"` (or the existing run when one on the same closes is running or complete);
+it finishes in the background in about a minute. `GET` returns the latest complete run and scores any
+stored forecast whose horizon has passed.
+
+```json
+{
+  "symbol": "NVDA", "status": "complete", "current": true, "source": "tiingo",
+  "run": {
+    "version": "1", "seed": 469582653432452, "paths": 2000, "step": 21,
+    "data_from": "2011-12-02", "data_as_of": "2026-12-01",
+    "first_origin": "2016-12-01", "split_on": "2021-12-03", "last_origin": "2026-11-11",
+    "origins": 120, "fallbacks": 0,
+    "horizons": [{
+      "horizon": 30, "selected": "random_walk",
+      "models": [{
+        "model": "garch", "validated": true,
+        "validation": {"count": 59, "crps": "9.06", "...": "..."},
+        "test": {"count": 59, "mae": "14.53", "rmse": "18.08", "crps": "10.31", "brier": "0.2493",
+                 "coverage_50": "40.68", "coverage_90": "91.53", "directional_accuracy": "61.02"}
+      }]
+    }],
+    "started_at": "2026-12-02T11:53:36Z", "finished_at": "2026-12-02T11:54:21Z"
+  },
+  "live": []
+}
+```
+
+- **Status** of the latest attempt: `none`, `running`, `complete` or `failed` (a run still running
+  after 30 minutes was interrupted and is marked failed). `run` is the latest complete run, possibly
+  on older closes (`current: false`).
+- **Method**: an origin every `step` (21) trading days over the ten years before `data_as_of`, each
+  with at least a year of closes before it. At each origin every model is fitted to the five years of
+  closes up to it only, simulated with `paths` paths (the same seed for every model), and scored at
+  7, 30, 90 and 180 trading days against the close that followed.
+- **Periods**: origins before `split_on` are validation, from it on test. Validation forecasts whose
+  outcome is after `split_on` are left out.
+- **Metrics** (simple returns in percent; errors in percentage points): `mae` / `rmse` of the median
+  forecast; `crps` of the whole distribution (lower is better); `brier` of the probability of loss
+  (0 to 1); `coverage_50` / `coverage_90` the share of outcomes inside the 25–75% and 5–95% ranges;
+  `directional_accuracy` the share on the median's side of zero (null for `random_walk`).
+- **`selected`** (validation): starting from `random_walk`, a more complex model (`gbm`, `bootstrap`,
+  `garch`, in that order) replaces the chosen one only when its CRPS is lower by more than two standard
+  errors, counting `count × min(1, step / horizon)` independent outcomes.
+- **`validated`** (test): at least 10 independent outcomes, `coverage_90` within two binomial standard
+  errors of 90%, and CRPS no worse than `random_walk`.
+- **`live`**: stored forecasts (`GET /forecast`) whose horizon has passed, re-simulated from their seed
+  and scored against the actual close, per model and horizon.
+- Every run is kept (`backtests`) with its settings, NumPy and SciPy versions and every score.
+
+## Strategies
+
+### `GET /strategies/{symbol}?years=5&mode=staged&months=12&fee=3&slippage=0.05&dip=10`
+
+| Parameter | Default | Allowed |
+|---|---|---|
+| `years` | `5` | `1`, `3`, `5`, `10` (stored closes must cover the period) |
+| `mode` | `staged` | `staged`, `full`, `monthly` (how the money arrives; see below) |
+| `months` | `12` | `6`, `12`, `24`: months over which `staged` DCA buys |
+| `monthly` | `500` | `monthly` mode: amount per month, above 0 and up to 100,000, 2 decimals |
+| `fee` | `3` | 0 to 100 per trade, in the security's currency, up to 2 decimals |
+| `slippage` | `0.05` | 0 to 5 percent, up to 2 decimals |
+| `dip` | `10` | 1 to 90 percent, up to 1 decimal |
+
+```json
+{
+  "symbol": "NVDA", "currency": "USD", "years": 5, "mode": "staged", "months": 12,
+  "monthly": null, "contributed": "10000.00", "tranche": "20.00",
+  "fee": "3", "slippage": "0.05", "dip": "10",
+  "data_from": "2021-12-01", "data_as_of": "2026-12-01",
+  "strategies": [
+    {"strategy": "buy_and_hold", "final_value": "50011.45", "contributed": "10000.00",
+     "invested": "10000.00", "trades": 1, "costs": "8.00", "total_return": "400.11",
+     "annual_return": "37.99", "max_drawdown": "65.35", "sharpe": "0.86", "sortino": "1.35",
+     "cvar": "6.92"},
+    {"strategy": "dca", "...": "..."},
+    {"strategy": "dip_buying", "...": "..."}
+  ],
+  "source": "tiingo"
+}
+```
+
+- **Funding** (every strategy in a response receives `contributed` in total):
+  - `staged`: 10,000 on the first day; `dca` buys equal amounts on the first trading day of each of
+    the first `months` months.
+  - `full`: 10,000 on the first day; `dca` buys equal amounts in every month of the period
+    (`months` = 12 × `years`).
+  - `monthly`: `monthly` arrives on the first trading day of each of 12 × `years` months. `dca`
+    buys it on arrival; `dip_buying` saves it and buys with all saved cash after each dip;
+    `buy_and_hold` is the reference that gets the same total on the first day.
+- `buy_and_hold` invests everything on the first day. `dip_buying` buys when the close is `dip`
+  percent below the highest close since the last buy (or the start): `tranche` percent of the
+  capital each time, or all saved cash in `monthly` mode. Buys only, on adjusted closes (dividends
+  reinvested), deciding each day from closes up to that day.
+- Every buy pays `fee` and `slippage` (a price that much above the close); `costs` is their total.
+  Fractional shares; idle cash earns nothing; holdings are valued at the last close without selling
+  costs. A staged plan longer than the period leaves the rest in cash (`invested` shows it).
+- Percents: `total_return` of `contributed`; `annual_return` money-weighted (the IRR of the deposits
+  and the final value; the CAGR when all money arrives on the first day); `max_drawdown`, `sharpe`,
+  `sortino` (annualised, zero risk-free rate, null when undefined) and `cvar` (mean daily loss on the
+  worst 5% of days) from daily time-weighted returns, so deposits do not count as gains.
+- Results are computed on request and not stored: the same closes and parameters give the same result.
+- Survivorship bias: the security is one that is still listed today, which flatters past results.

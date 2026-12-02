@@ -10,7 +10,8 @@ Models:
 - garch: GARCH(1,1) with Student-t innovations; volatility changes from day to day.
 """
 
-from dataclasses import dataclass
+from collections.abc import Collection
+from dataclasses import dataclass, field
 from typing import Literal
 
 import numpy as np
@@ -44,6 +45,7 @@ class Paths:
     high: Floats  # highest (at least 0)
     max_drawdown: Floats  # deepest log fall from a running peak
     bands: Floats  # (horizon, len(QUANTILES)) quantiles of log price for each day
+    kept: dict[int, Floats] = field(default_factory=dict)  # day → log price on that day
 
 
 @dataclass(frozen=True)
@@ -59,9 +61,14 @@ class Summary:
     max_drawdown: dict[int, float]  # 50 and 95 → drawdown fraction
 
 
-def simulate(spec: Spec, horizon: int, paths: int, seed: int) -> Paths:
-    """Simulates `paths` paths of `horizon` trading days, one day at a time to bound memory."""
+def simulate(spec: Spec, horizon: int, paths: int, seed: int, keep: Collection[int] = ()) -> Paths:
+    """Simulates `paths` paths of `horizon` trading days, one day at a time to bound memory.
+
+    `keep` names days (1..horizon) whose per-path log prices are returned in `Paths.kept`;
+    backtests score several horizons from one simulation.
+    """
     rng = np.random.default_rng(seed)
+    kept: dict[int, Floats] = {}
     log_price = np.zeros(paths)
     low, high, peak, max_dd = (np.zeros(paths) for _ in range(4))
     bands = np.empty((horizon, len(QUANTILES)))
@@ -86,7 +93,9 @@ def simulate(spec: Spec, horizon: int, paths: int, seed: int) -> Paths:
         np.maximum(peak, log_price, out=peak)
         np.maximum(max_dd, peak - log_price, out=max_dd)
         bands[day] = np.percentile(log_price, QUANTILES)
-    return Paths(log_price, low, high, max_dd, bands)
+        if day + 1 in keep:
+            kept[day + 1] = log_price.copy()
+    return Paths(log_price, low, high, max_dd, bands, kept)
 
 
 def summarize(p: Paths, price: float) -> Summary:

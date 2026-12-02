@@ -7,6 +7,7 @@ from app.core.errors import install_error_handlers
 from app.forecast.router import forecast
 from app.fundamentals.router import fundamentals
 from app.market.router import market, watchlist
+from app.strategies.router import strategies
 from app.valuation.router import valuation
 
 API_PREFIX = "/api/v1"
@@ -37,6 +38,7 @@ def create_app() -> FastAPI:
     app.include_router(fundamentals, prefix=API_PREFIX)
     app.include_router(valuation, prefix=API_PREFIX)
     app.include_router(forecast, prefix=API_PREFIX)
+    app.include_router(strategies, prefix=API_PREFIX)
     return app
 
 

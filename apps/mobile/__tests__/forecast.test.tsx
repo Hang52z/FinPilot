@@ -2,7 +2,7 @@ import { act, fireEvent } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 
 import i18n from '@/i18n';
-import { healthy, mockApi, nvda, nvdaForecast } from '@/test-utils/mockApi';
+import { healthy, mockApi, nvda, nvdaBacktest, nvdaForecast } from '@/test-utils/mockApi';
 
 const market = {
   'GET /health': healthy,
@@ -28,6 +28,8 @@ const market = {
   'GET /fundamentals/NVDA': () => ({ status: 404, body: { error: 'company_not_found' } }),
   'GET /fundamentals/NVDA/filings': () => ({ status: 404, body: { error: 'company_not_found' } }),
   'GET /valuation/NVDA': () => ({ status: 404, body: { error: 'company_not_found' } }),
+  'GET /strategies/NVDA': () => ({ status: 422, body: { error: 'insufficient_history' } }),
+  'GET /forecast/NVDA/backtest': { ...nvdaBacktest, status: 'none', run: null, current: false },
 };
 
 /** Lets responses arrive and render. renderRouter uses fake timers. */

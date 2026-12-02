@@ -137,8 +137,66 @@ const en = {
       '{{model}} · {{paths}} paths · seed {{seed}} · closes {{from}} – {{to}} · generated {{generated}} · {{source}}',
     notValidated:
       'Statistical simulation from past prices. Not yet validated by backtesting; not a trading signal.',
-    validated: 'Statistical simulation from past prices; not a trading signal.',
+    validated:
+      'Statistical simulation from past prices. Backtested: calibrated and no worse than a random walk at this horizon. Not a trading signal.',
     insufficientHistory: 'Not enough price history for a forecast (about a year is needed)',
+  },
+  backtest: {
+    title: 'Backtest',
+    run: 'Run',
+    update: 'Update',
+    running: 'Backtesting',
+    failed: 'The backtest failed',
+    model: 'Model',
+    crps: 'CRPS',
+    mae: 'MAE',
+    coverage: 'In 90% range',
+    brier: 'Brier',
+    direction: 'Direction',
+    validated: 'Validated at {{days}} days: {{models}}',
+    noneValidated: 'No model validated at {{days}} days',
+    selected: 'Selected on the validation period: {{model}}',
+    live: 'Since publishing: {{n}} forecasts matured, {{coverage}} inside the 90% range',
+    source:
+      'Test {{testFrom}} – {{testTo}} · validation from {{validationFrom}} · {{origins}} origins every {{step}} trading days · {{paths}} paths · seed {{seed}} · closes to {{asOf}}',
+  },
+  strategies: {
+    title: 'Strategies',
+    years: '{{years}}Y',
+    modes: { staged: 'Staged', full: 'Whole period', monthly: 'Monthly' },
+    months: '{{months}} mo',
+    names: { buy_and_hold: 'Buy & hold', dca: 'DCA', dip_buying: 'Dip buying' },
+    finalValue: 'Final value',
+    totalReturn: 'Total return',
+    annualReturn: 'Annual return (IRR)',
+    maxDrawdown: 'Max drawdown',
+    sharpe: 'Sharpe',
+    sortino: 'Sortino',
+    cvar: 'Daily CVaR (95%)',
+    trades: 'Trades',
+    costs: 'Fees and slippage',
+    assumptions: {
+      monthly: 'Monthly amount',
+      fee: 'Fee per trade',
+      slippage: 'Slippage',
+      dip: 'Buy after a fall of',
+    },
+    reset: 'Reset',
+    errors: {
+      number: 'Enter a number',
+      range: 'Between {{min}} and {{max}}',
+    },
+    insufficientHistory: 'Not enough price history for this period',
+    plan: {
+      staged:
+        '{{capital}} at the start · DCA over {{months}} months · dip buys {{tranche}} of it after each fall',
+      full: '{{capital}} at the start · DCA every month for {{months}} months · dip buys {{tranche}} of it after each fall',
+      monthly:
+        '{{monthly}} a month for {{months}} months ({{total}}) · DCA buys on arrival · dip buying saves it for falls · buy & hold gets {{total}} at the start',
+    },
+    source: 'Dividends reinvested · closes {{from}} – {{to}} · {{source}}',
+    notice:
+      'Past results of a company still listed today (survivorship bias); not a recommendation.',
   },
   valuation: {
     title: 'Valuation',

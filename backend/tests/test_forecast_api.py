@@ -6,8 +6,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.forecast.fitting import model_spec
 from app.forecast.models import Forecast
-from app.forecast.service import _result, _spec
+from app.forecast.service import _result
 from app.forecast.simulation import simulate
 from tests.conftest import NOW, FakeProvider, bar, weekdays
 
@@ -80,7 +81,7 @@ def test_stored_run_is_reproducible_from_its_seed_and_parameters(
     row = db.scalars(select(Forecast)).one()
     closes = np.array([float(b.adj_close) for b in provider.bars["NVDA"]])
 
-    spec = _spec("bootstrap", row.parameters["model"], np.diff(np.log(closes)))
+    spec = model_spec("bootstrap", row.parameters["model"], np.diff(np.log(closes)))
     again = _result(simulate(spec, row.horizon, row.paths, row.seed), float(row.last_close))
 
     assert again == row.result

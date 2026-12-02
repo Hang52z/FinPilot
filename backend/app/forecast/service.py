@@ -5,10 +5,9 @@ Asking again on the same data returns the stored run; a target price re-runs the
 simulation (same parameters and seed, hence the same paths) to measure it.
 """
 
-import logging
 import secrets
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 from itertools import pairwise
 from typing import Any
@@ -21,8 +20,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.forecast import returns as stats
-from app.forecast.garch import FitError, Garch, fit
-from app.forecast.models import Forecast
+from app.forecast.fitting import MIN_RETURNS, WINDOW, fit_model, model_spec
+from app.forecast.models import Backtest, Forecast
 from app.forecast.schemas import (
     Band,
     DrawdownOut,
@@ -33,14 +32,10 @@ from app.forecast.schemas import (
     StatisticsOut,
     TargetOut,
 )
-from app.forecast.simulation import Paths, Spec, simulate, summarize, target_probabilities
+from app.forecast.simulation import Paths, simulate, summarize, target_probabilities
 from app.market.models import MarketPrice, Security
 from app.market.provider import SymbolNotFound, normalize_symbol
 
-log = logging.getLogger(__name__)
-
-WINDOW = timedelta(days=1827)  # five years of closes
-MIN_RETURNS = 250  # about one year; GARCH needs at least this many
 SEED_BITS = 53  # every seed is exact as a JSON number in JavaScript clients
 PRICE_STEP = Decimal("0.0001")
 PCT_STEP = Decimal("0.01")
@@ -61,57 +56,6 @@ def _pct(fraction: float) -> Decimal:
 
 def _quantiles(by_q: dict[int, float]) -> dict[str, str]:
     return {f"p{q}": str(_dec(v, PRICE_STEP)) for q, v in by_q.items()}
-
-
-def _spec(model: ModelParam, parameters: dict[str, float], history: stats.Floats) -> Spec:
-    """The simulation model from stored parameters."""
-    mu, sigma = parameters["mu"], parameters["sigma"]
-    if model == "garch":
-        g = Garch(
-            mu=mu,
-            omega=parameters["omega"],
-            alpha=parameters["alpha"],
-            beta=parameters["beta"],
-            nu=parameters["nu"],
-            last_variance=parameters["last_variance"],
-            log_likelihood=parameters["log_likelihood"],
-            observations=int(parameters["observations"]),
-        )
-        return Spec("garch", mu, sigma, garch=g)
-    if model == "bootstrap":
-        return Spec("bootstrap", mu, sigma, history=history)
-    return Spec(model, mu, sigma)
-
-
-def _fit(model: ModelParam, r: stats.Floats) -> tuple[ModelParam, str | None, dict[str, float]]:
-    """Fitted parameters. GARCH falls back to GBM, and says so, when it cannot be fitted."""
-    sigma = float(r.std(ddof=1))
-    base = {"mu": 0.0 if model == "random_walk" else float(r.mean()), "sigma": sigma}
-    if model != "garch":
-        return model, None, base
-    try:
-        g = fit(r)
-    except FitError as e:
-        log.info("GARCH fit failed (%s); using GBM", e)
-        return "gbm", "garch_fit_failed", base
-    return (
-        "garch",
-        None,
-        {
-            "mu": g.mu,
-            "sigma": sigma,
-            "omega": g.omega,
-            "alpha": g.alpha,
-            "beta": g.beta,
-            "nu": g.nu,
-            "persistence": g.persistence,
-            "half_life": g.half_life,
-            "long_run_volatility": float(np.sqrt(g.long_run_variance * stats.TRADING_DAYS)),
-            "last_variance": g.last_variance,
-            "log_likelihood": g.log_likelihood,
-            "observations": float(g.observations),
-        },
-    )
 
 
 def _statistics(s: stats.Statistics) -> dict[str, Any]:
@@ -144,6 +88,19 @@ def _result(p: Paths, price: float) -> dict[str, Any]:
         "cvar": str(_pct(s.cvar)),
         "max_drawdown": {f"p{q}": str(_pct(v)) for q, v in s.max_drawdown.items()},
     }
+
+
+def _validated(db: Session, security_id: int, model: str, horizon: int) -> bool:
+    """Whether the latest complete backtest validated `model` at `horizon`."""
+    result = db.scalar(
+        select(Backtest.result)
+        .where(Backtest.security_id == security_id, Backtest.status == "complete")
+        .order_by(Backtest.data_as_of.desc(), Backtest.id.desc())
+        .limit(1)
+    )
+    return result is not None and bool(
+        result["horizons"][str(horizon)]["models"][model]["validated"]
+    )
 
 
 class ForecastService:
@@ -205,11 +162,11 @@ class ForecastService:
 
         row = self._stored(security.id, q, dates[-1])
         if row is None:
-            used, fallback, params = self._sibling_fit(security.id, q.model, dates[-1]) or _fit(
-                q.model, r
-            )
+            used, fallback, params = self._sibling_fit(
+                security.id, q.model, dates[-1]
+            ) or fit_model(q.model, r)
             seed = secrets.randbits(SEED_BITS)
-            paths = simulate(_spec(used, params, r), q.horizon, q.paths, seed)
+            paths = simulate(model_spec(used, params, r), q.horizon, q.paths, seed)
             gaps = sum((b - a).days > stats.GAP_DAYS for a, b in pairwise(dates))
             row = Forecast(
                 security_id=security.id,
@@ -242,16 +199,16 @@ class ForecastService:
         target = None
         if q.target is not None:
             if paths is None:
-                spec = _spec(row.used_model, row.parameters["model"], r)  # type: ignore[arg-type]
+                spec = model_spec(row.used_model, row.parameters["model"], r)  # type: ignore[arg-type]
                 paths = simulate(spec, row.horizon, row.paths, row.seed)
             end, touch = target_probabilities(paths, price, float(q.target))
             target = TargetOut(
                 price=q.target, end_probability=_pct(end), touch_probability=_pct(touch)
             )
-        return self._out(symbol, security.source, row, target)
+        return self._out(symbol, security, row, target)
 
     def _out(
-        self, symbol: str, source: str, row: Forecast, target: TargetOut | None
+        self, symbol: str, security: Security, row: Forecast, target: TargetOut | None
     ) -> ForecastOut:
         res = row.result
         return ForecastOut(
@@ -277,7 +234,7 @@ class ForecastService:
             cvar=res["cvar"],
             max_drawdown=DrawdownOut.model_validate(res["max_drawdown"]),
             target=target,
-            validated=False,
-            source=source,
+            validated=_validated(self._db, security.id, row.model, row.horizon),
+            source=security.source,
             created_at=row.created_at,
         )

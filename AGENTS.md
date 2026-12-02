@@ -9,7 +9,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 3. [docs/architecture.md](docs/architecture.md) and [docs/api.md](docs/api.md).
 4. [docs/decisions/](docs/decisions/) — why things are the way they are.
 
-**Current phase: 4 — Quantitative Forecast Engine (complete).** Do not start work from a later phase unless asked.
+**Current phase: 5 — Backtesting & Model Evaluation (complete).** Do not start work from a later phase unless asked.
 
 ## Principles
 
@@ -69,8 +69,15 @@ Add mobile packages with `npx expo install <pkg>` so versions match the Expo SDK
 | `forecast/returns.py` | Pure math: log returns, rolling volatility, drawdowns, distribution and data-quality statistics. |
 | `forecast/garch.py` | GARCH(1,1)-t maximum-likelihood fit; `FitError` when unusable. |
 | `forecast/simulation.py` | Monte Carlo paths (random walk, GBM, bootstrap, GARCH), summary measures, target probabilities. |
-| `forecast/service.py` | Use case: fit, simulate, store an insert-only run; reuse stored runs; GARCH → GBM fallback. |
-| `forecast/router.py` | `/forecast/{symbol}`. |
+| `forecast/fitting.py` | Fit a model to returns (GARCH → GBM fallback); rebuild it from stored parameters; data window. |
+| `forecast/service.py` | Use case: fit, simulate, store an insert-only run; reuse stored runs; `validated` from the latest backtest. |
+| `forecast/scoring.py` | Pure math: CRPS, Brier, coverage, MAE/RMSE, model selection and validation rules. |
+| `forecast/walkforward.py` | Pure: rolling-origin backtest of every model; validation/test split without leakage. |
+| `forecast/backtest.py` | Use cases: start and run backtests (background), score matured forecasts, report both. |
+| `forecast/router.py` | `/forecast/{symbol}` and `/forecast/{symbol}/backtest`. |
+| `strategies/backtest.py` | Pure: funding modes, benchmark strategies (buy and hold, DCA, dip buying) with fees and slippage; IRR and time-weighted risk. |
+| `strategies/service.py` | Use case: replay the strategies on stored closes for a period. Stateless. |
+| `strategies/router.py` | `/strategies/{symbol}`. |
 
 New business modules go in `backend/app/<module>/` (e.g. `market/`) with their own router,
 models, schemas and service. No circular imports between modules. All financial math lives in the backend.
@@ -86,11 +93,13 @@ models, schemas and service. No circular imports between modules. All financial 
 | `services/market.ts` | Market and watchlist endpoints and their types. |
 | `services/fundamentals.ts` | Fundamentals and filings endpoints and their types. |
 | `services/valuation.ts` | Valuation and peer endpoints and their types. |
-| `services/forecast.ts` | Forecast endpoint and its types. |
+| `services/forecast.ts` | Forecast and backtest endpoints and their types. |
+| `services/strategies.ts` | Strategy endpoint and its types. |
 | `features/market/` | Pure logic: formatting, error-code → message, chart path math. |
 | `features/fundamentals/` | Pure logic: money/percent/period formatting, filing kinds, bar chart math. |
 | `features/valuation/` | Pure logic: assumption validation (mirrors the API limits), rate/multiple formatting. |
 | `features/forecast/` | Pure logic: fan chart geometry, target price parsing, parameter formatting. |
+| `features/strategies/` | Pure logic: assumption validation (mirrors the API limits). |
 | `theme/` | Design tokens, `useTheme()`, `useLayout()` (wide vs phone) and `contentColumn`. Never hard-code colors, spacing, radius or widths. |
 | `i18n/` | `en.ts` (source of truth, default) and `zh.ts`. Every UI string uses `t()`. |
 | `public/` | Copied as-is into the web build (`_headers` for Cloudflare Pages). |
@@ -113,6 +122,10 @@ models, schemas and service. No circular imports between modules. All financial 
 - **Forecasts**: distributions, never a single predicted price. Runs are insert-only rows with seed,
   parameters, generation time and data cut-off. A model that cannot be fitted falls back visibly
   (`used_model`, `fallback`), never silently. Show `validated: false` forecasts as unvalidated.
+- **Backtests**: use only data up to each forecast origin; select models on the validation period and
+  report the test period; keep every run, including failed and poor ones. A more complex model
+  replaces a simpler one only when it is better beyond chance. Strategies are benchmarks, never
+  trading signals; state their costs, period and survivorship bias.
 - **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`);
   app tests mock `fetch` with `test-utils/mockApi.ts`. Every change adds or updates tests. Never delete or skip a test to get green.
 

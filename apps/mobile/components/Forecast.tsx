@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { Backtest } from '@/components/Backtest';
 import { ErrorRow } from '@/components/ErrorRow';
 import { FanChart } from '@/components/FanChart';
 import { Segmented } from '@/components/Segmented';
@@ -148,6 +149,7 @@ export function Forecast({ symbol, enabled }: { symbol: string; enabled: boolean
           </Text>
         </>
       ) : null}
+      <Backtest symbol={symbol} horizon={horizon} model={model} enabled={data !== undefined} />
     </View>
   );
 }

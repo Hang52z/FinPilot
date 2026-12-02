@@ -31,6 +31,7 @@ const market = {
   'GET /valuation/NVDA': () => ({ status: 404, body: { error: 'company_not_found' } }),
   // Forecasts are covered in forecast.test.tsx.
   'GET /forecast/NVDA': () => ({ status: 422, body: { error: 'insufficient_history' } }),
+  'GET /strategies/NVDA': () => ({ status: 422, body: { error: 'insufficient_history' } }),
 };
 const error = (status: number, code: string) => () => ({ status, body: { error: code } });
 

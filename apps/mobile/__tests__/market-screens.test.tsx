@@ -154,7 +154,8 @@ it('shows stock detail and toggles the watchlist', async () => {
   expect(await screen.findByRole('button', { name: 'Remove from watchlist' })).toBeOnTheScreen();
   expect(calls).toContain('POST /watchlist');
 
-  await user.press(screen.getByRole('tab', { name: '5Y' }));
+  // The chart's range tabs come first; the strategies section has its own period tabs.
+  await user.press(screen.getAllByRole('tab', { name: '5Y' })[0]);
   await waitFor(() => expect(calls).toContain('GET /market/stocks/NVDA/history?range=5Y'));
 });
 
