@@ -9,10 +9,16 @@ Base path: `/api/v1`. JSON only. Interactive docs at `/docs` outside production.
 - **Decimals** (prices, changes, reported amounts) are JSON strings to keep exact precision, e.g. `"149.3000"`.
 - **Dates**: `date` fields are exchange market dates (`YYYY-MM-DD`); `*_at` fields are UTC timestamps.
 - **Symbols** are case-insensitive in requests and upper-case in responses. Allowed: `A–Z 0–9 . -`, 1–10 characters.
+- **Sign-in**: every route except `GET /health` and `POST /auth/login` needs
+  `Authorization: Bearer <token>` (see Auth).
 
 | Code | Status | Meaning |
 |---|---|---|
 | `invalid_request` | 422 | A parameter or body field is invalid |
+| `unauthorized` | 401 | No token, or the token is invalid or expired |
+| `invalid_credentials` | 401 | Wrong username or password |
+| `too_many_attempts` | 429 | 5 wrong passwords within 15 minutes; try again later |
+| `auth_not_configured` | 503 | The server has no account (`AUTH_*` unset); only `/health` answers |
 | `invalid_symbol` | 422 | Symbol has invalid characters or length |
 | `symbol_not_found` | 404 | The provider does not know the symbol, or it is not in the watchlist |
 | `provider_unavailable` | 503 | The data provider failed and nothing is stored for this request |
@@ -30,6 +36,33 @@ When the provider fails but data is stored, endpoints return the stored data wit
 |---|---|
 | `200` | `{"status": "ok", "database": "ok", "version": "0.1.0"}` |
 | `503` | `{"status": "degraded", "database": "unavailable", "version": "0.1.0"}` |
+
+
+## Auth
+
+One account, set on the server with `AUTH_USERNAME`, `AUTH_PASSWORD_HASH` and `AUTH_SECRET`
+(`make password` prints them). There is no registration.
+
+### `POST /auth/login`
+
+```json
+{"username": "hang", "password": "..."}
+```
+
+```json
+{"username": "hang", "token": "v1.eyJzdWIiOi....", "expires_at": "2027-01-02T01:00:00Z"}
+```
+
+- The token is valid for 30 days. Send it as `Authorization: Bearer <token>`.
+- Wrong username or password: `401 invalid_credentials`. After 5 failures within 15 minutes every
+  login answers `429 too_many_attempts` until the oldest failure is 15 minutes old (a server restart
+  clears the count).
+- Tokens are signed, not stored: signing out deletes the token on the device; changing
+  `AUTH_SECRET` (or `AUTH_USERNAME`) signs every device out.
+
+### `GET /auth/me`
+
+`{"username": "hang"}` for a valid token, else `401 unauthorized`.
 
 ## `GET /market/search?q=<text>`
 

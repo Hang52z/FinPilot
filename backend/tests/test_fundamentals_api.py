@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.auth.router import require_user
 from app.fundamentals.models import CompanyFiling, FinancialFact
 from app.fundamentals.provider import CompanyRef, Filing
 from app.fundamentals.router import get_filings_provider
@@ -224,6 +225,7 @@ def test_invalid_symbol(api: TestClient) -> None:
 
 def test_not_configured_without_user_agent(db: Session) -> None:
     app = create_app()
+    app.dependency_overrides[require_user] = lambda: "tester"
     app.dependency_overrides[get_filings_provider] = lambda: None
     with TestClient(app) as client:
         response = client.get(URL)
@@ -252,6 +254,7 @@ def test_filings_timeline_newest_first(api: TestClient) -> None:
 
 def test_concurrent_first_requests_sync_once(db: Session, sec: FakeFilingsProvider) -> None:
     app = create_app()
+    app.dependency_overrides[require_user] = lambda: "tester"
     app.dependency_overrides[get_filings_provider] = lambda: sec
     app.dependency_overrides[get_clock] = lambda: lambda: NOW
     with TestClient(app) as client, ThreadPoolExecutor(max_workers=4) as pool:

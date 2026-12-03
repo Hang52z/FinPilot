@@ -30,6 +30,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 | App checks | `make check-mobile` (eslint, prettier, tsc, jest, web build) |
 | Web app | `make web` |
 | New migration | `make migration m="..."` |
+| Account lines for `.env` | `make password` |
 
 The app can also be checked on the host: `cd apps/mobile && npm run check`.
 `make web` serves the web app at `http://localhost:8081` (or the next free port). With `ENV=development`
@@ -50,6 +51,9 @@ Add mobile packages with `npx expo install <pkg>` so versions match the Expo SDK
 | `core/db.py` | `Base` for ORM models, `get_engine()`, `get_db()` session dependency. |
 | `core/health.py` | `GET /api/v1/health`. |
 | `core/errors.py` | `AppError` and the `{"error": "<code>"}` response contract. |
+| `auth/credentials.py` | Pure: scrypt password hashes, signed session tokens (standard library). |
+| `auth/router.py` | `/auth/login`, `/auth/me`; `require_user` (applied to every other router in `main.py`); login lockout. |
+| `auth/password.py` | `make password`: prints the `AUTH_*` lines for `.env`. |
 | `market/provider.py` | `MarketDataProvider` protocol, data classes, market error codes, symbol rules. |
 | `market/tiingo.py` | Tiingo implementation (the only file that knows Tiingo's API). |
 | `market/quota.py` | `UsageGuard`: plan limits checked and recorded in `provider_usage`. |
@@ -86,10 +90,12 @@ models, schemas and service. No circular imports between modules. All financial 
 
 | Path | Responsibility |
 |---|---|
-| `app/` | Routes only (Expo Router). `(tabs)/` holds the four tabs; `stock/[symbol].tsx` is the detail; `settings.tsx` is a modal. |
+| `app/` | Routes only (Expo Router). `(tabs)/` holds the four tabs; `stock/[symbol].tsx` is the detail; `settings.tsx` is a modal; `login.tsx` shows when signed out (`Stack.Protected` in `_layout.tsx`). |
 | `components/` | Shared UI. `Screen` is the base container for every screen; `PageHeader` is the wide-window header. |
-| `hooks/` | TanStack Query hooks, one per server resource. |
-| `services/api.ts` | The only place that calls `fetch`. `ApiError.code` carries the backend error code. |
+| `hooks/` | TanStack Query hooks, one per server resource; `useSession` for the signed-in session. |
+| `services/api.ts` | The only place that calls `fetch`; sends the session token; a `401 unauthorized` signs out. `ApiError.code` carries the backend error code. |
+| `services/session.ts` | The signed-in session: in memory and in AsyncStorage. |
+| `services/auth.ts` | Sign-in endpoint. |
 | `services/market.ts` | Market and watchlist endpoints and their types. |
 | `services/fundamentals.ts` | Fundamentals and filings endpoints and their types. |
 | `services/valuation.ts` | Valuation and peer endpoints and their types. |
@@ -126,8 +132,10 @@ models, schemas and service. No circular imports between modules. All financial 
   report the test period; keep every run, including failed and poor ones. A more complex model
   replaces a simpler one only when it is better beyond chance. Strategies are benchmarks, never
   trading signals; state their costs, period and survivorship bias.
-- **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`);
-  app tests mock `fetch` with `test-utils/mockApi.ts`. Every change adds or updates tests. Never delete or skip a test to get green.
+- **Auth**: every new router is included with `dependencies=signed_in` in `main.py`; only `/health`
+  and `/auth/login` are public. Never log passwords, hashes, tokens or `AUTH_SECRET`.
+- **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`; the `api` fixture is signed in);
+  app tests mock `fetch` with `test-utils/mockApi.ts` and start signed in (`jest.setup.ts`). Every change adds or updates tests. Never delete or skip a test to get green.
 
 ## Completion report
 

@@ -1,3 +1,5 @@
+import { getSession, setSession } from './session';
+
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000';
 
 /** A failed request. `code` is the backend's machine code (`{"error": "<code>"}`), or `network`. */
@@ -11,6 +13,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = getSession()?.token;
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}/api/v1${path}`, {
@@ -18,6 +21,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       headers: {
         Accept: 'application/json',
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -28,6 +32,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (!response.ok) {
     const code =
       data && typeof data === 'object' && 'error' in data ? String(data.error) : 'unknown';
+    // An expired or revoked token: sign out, which shows the sign-in screen.
+    if (code === 'unauthorized' && token) void setSession(null);
     throw new ApiError(response.status, code);
   }
   return data as T;

@@ -13,6 +13,17 @@ const zh: Translation = {
   settings: {
     title: '设置',
     language: '语言',
+    account: '账户',
+    signOut: '退出登录',
+  },
+  auth: {
+    appName: 'FinPilot',
+    username: '用户名',
+    password: '密码',
+    signIn: '登录',
+    invalidCredentials: '用户名或密码不正确',
+    tooManyAttempts: '尝试次数过多，请 15 分钟后再试。',
+    notConfigured: '服务器还没有设置登录账户',
   },
   watchlist: {
     empty: '暂无自选股',

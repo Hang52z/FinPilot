@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Sign-in
+
+- One account set on the server (`AUTH_USERNAME`, `AUTH_PASSWORD_HASH`, `AUTH_SECRET`; `make password`
+  prints them). Every API route except `/health` and `/auth/login` now needs a token.
+- `POST /api/v1/auth/login` (scrypt password check, 30-day signed token, lockout after 5 wrong
+  passwords in 15 minutes) and `GET /api/v1/auth/me`.
+- App: sign-in screen before everything else; the session survives restarts; Settings shows the
+  account and Sign out; an expired token signs out.
+
 ### Phase 5 — Backtesting & Model Evaluation
 
 - Walk-forward backtest of every forecast model: an origin every 21 trading days over ten years, each

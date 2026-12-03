@@ -17,6 +17,7 @@ PostgreSQL 16
 | Module | Responsibility |
 |---|---|
 | `core` | Config, database session, error contract, health |
+| `auth` | Sign-in for the single configured account; signed tokens; protects every other router |
 | `market` | Securities, daily prices, provider access, plan limits, watchlist |
 | `fundamentals` | SEC filings index, reported financial facts, financial statement math, valuation ratios |
 | `valuation` | DCF, reverse DCF, historical and peer multiples; stateless, computed on request |
@@ -26,6 +27,7 @@ PostgreSQL 16
 ## Boundaries
 
 - The app talks only to the API. It never reaches the database or holds server secrets.
+- Every route except `/health` and `/auth/login` requires a signed-in user (`auth.require_user`).
 - Configuration is read once, in `backend/app/core/config.py`, from environment variables.
 - Schema changes go through Alembic migrations in `backend/migrations/versions/`.
 - External data comes only through a provider interface (`market/provider.py`,

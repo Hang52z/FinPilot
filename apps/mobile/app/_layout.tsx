@@ -4,8 +4,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useSession } from '@/hooks/useSession';
 import { restoreLanguage } from '@/i18n'; // also initializes i18next
 import { ApiError } from '@/services/api';
+import { loadSession } from '@/services/session';
 import { useTheme } from '@/theme';
 
 /** Retry once for network and server errors; a 4xx answer will not change on retry. */
@@ -23,9 +25,20 @@ export default function RootLayout() {
   const { scheme, colors } = useTheme();
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
 
+  const session = useSession();
+  const signedIn = Boolean(session);
+
   useEffect(() => {
     void restoreLanguage();
+    void loadSession();
   }, []);
+
+  // Signing out drops every cached response, so nothing shows before the next sign-in.
+  useEffect(() => {
+    if (session === null) queryClient.clear();
+  }, [session, queryClient]);
+
+  if (session === undefined) return null; // reading the saved session
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -44,12 +57,17 @@ export default function RootLayout() {
       >
         <StatusBar style="auto" />
         <Stack>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="stock/[symbol]" options={{ headerShadowVisible: false }} />
-          <Stack.Screen
-            name="settings"
-            options={{ title: t('settings.title'), presentation: 'modal' }}
-          />
+          <Stack.Protected guard={signedIn}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="stock/[symbol]" options={{ headerShadowVisible: false }} />
+            <Stack.Screen
+              name="settings"
+              options={{ title: t('settings.title'), presentation: 'modal' }}
+            />
+          </Stack.Protected>
+          <Stack.Protected guard={!signedIn}>
+            <Stack.Screen name="login" options={{ headerShown: false }} />
+          </Stack.Protected>
         </Stack>
       </ThemeProvider>
     </QueryClientProvider>

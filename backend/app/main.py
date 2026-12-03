@@ -1,6 +1,7 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.auth.router import LoginGuard, auth, require_user
 from app.core import health
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
@@ -32,13 +33,13 @@ def create_app() -> FastAPI:
             allow_headers=["*"],
         )
     install_error_handlers(app)
+    app.state.login_guard = LoginGuard()
     app.include_router(health.router, prefix=API_PREFIX)
-    app.include_router(market, prefix=API_PREFIX)
-    app.include_router(watchlist, prefix=API_PREFIX)
-    app.include_router(fundamentals, prefix=API_PREFIX)
-    app.include_router(valuation, prefix=API_PREFIX)
-    app.include_router(forecast, prefix=API_PREFIX)
-    app.include_router(strategies, prefix=API_PREFIX)
+    app.include_router(auth, prefix=API_PREFIX)
+    # Everything else needs a signed-in user.
+    signed_in = [Depends(require_user)]
+    for router in (market, watchlist, fundamentals, valuation, forecast, strategies):
+        app.include_router(router, prefix=API_PREFIX, dependencies=signed_in)
     return app
 
 

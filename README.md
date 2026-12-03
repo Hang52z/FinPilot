@@ -12,11 +12,13 @@ Status: **Phase 5 — Backtesting & Model Evaluation**. See [PLAN.md](PLAN.md) f
 ## Start
 
 ```bash
+make password   # asks for a username and password, prints the AUTH_* lines for .env
 make up
 ```
 
 Postgres and the API start at `http://localhost:8000` with migrations applied. In `.env` (copy
-`.env.example`), set `TIINGO_API_KEY` for market data and `SEC_USER_AGENT` (app name and your
+`.env.example`), paste the `AUTH_*` lines: the app asks for this account and every API route except
+`/health` needs it. Set `TIINGO_API_KEY` for market data and `SEC_USER_AGENT` (app name and your
 contact email, as SEC requires) for financial statements. Check it:
 
 ```bash
