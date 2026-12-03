@@ -20,6 +20,9 @@ check-backend: ## Lint, types, migrations and tests for the backend
 check-mobile: ## Lint, types, tests and web build for the app
 	$(TEST) --profile mobile run --rm mobile
 
+password: ## Print AUTH_* lines for .env (asks for a username and password)
+	docker compose run --rm --no-deps backend python -m app.auth.password
+
 migration: ## Create a migration: make migration m="add securities"
 	docker compose run --rm backend alembic revision --autogenerate -m "$(m)"
 

@@ -31,7 +31,19 @@ class Settings(BaseSettings):
     sec_max_requests_per_hour: int = 600
     sec_max_requests_per_day: int = 5000
 
-    @field_validator("tiingo_api_key", "sec_user_agent", mode="before")
+    # The single account that may sign in. Create the hash and secret with `make password`.
+    auth_username: str | None = None
+    auth_password_hash: SecretStr | None = None
+    auth_secret: SecretStr | None = None
+
+    @field_validator(
+        "tiingo_api_key",
+        "sec_user_agent",
+        "auth_username",
+        "auth_password_hash",
+        "auth_secret",
+        mode="before",
+    )
     @classmethod
     def _blank_key_is_unset(cls, value: object) -> object:
         return None if value == "" else value

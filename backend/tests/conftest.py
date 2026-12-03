@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth.router import require_user
 from app.core.db import get_engine
 from app.fundamentals.provider import CompanyRef, Fact, Filing
 from app.fundamentals.router import get_filings_provider
@@ -183,5 +184,6 @@ def api(
     app.dependency_overrides[get_filings_provider] = lambda: sec
     now: Callable[[], datetime] = lambda: clock[0]  # noqa: E731
     app.dependency_overrides[get_clock] = lambda: now
+    app.dependency_overrides[require_user] = lambda: "tester"  # login is tested in test_auth.py
     with TestClient(app) as c:
         yield c

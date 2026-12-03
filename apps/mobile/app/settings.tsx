@@ -3,15 +3,44 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/Screen';
+import { useSession } from '@/hooks/useSession';
 import { languages, setLanguage } from '@/i18n';
+import { setSession } from '@/services/session';
 import { useTheme } from '@/theme';
 
 export default function SettingsScreen() {
   const { t, i18n } = useTranslation();
   const { colors, spacing, radius, typography } = useTheme();
+  const session = useSession();
 
   return (
     <Screen>
+      <Text
+        accessibilityRole="header"
+        style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.sm }]}
+      >
+        {t('settings.account')}
+      </Text>
+      <View
+        style={[
+          styles.row,
+          {
+            backgroundColor: colors.surface,
+            borderRadius: radius.md,
+            padding: spacing.md,
+            marginBottom: spacing.lg,
+          },
+        ]}
+      >
+        <Text style={[typography.body, { color: colors.text }]}>{session?.username}</Text>
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={spacing.sm}
+          onPress={() => void setSession(null)}
+        >
+          <Text style={[typography.body, { color: colors.negative }]}>{t('settings.signOut')}</Text>
+        </Pressable>
+      </View>
       <Text
         accessibilityRole="header"
         style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.sm }]}

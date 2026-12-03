@@ -50,7 +50,7 @@
   "private": true,
   "jest": {
     "preset": "jest-expo",
-    "setupFiles": [
+    "setupFilesAfterEnv": [
       "./jest.setup.ts"
     ]
   }

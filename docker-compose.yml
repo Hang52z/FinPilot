@@ -29,6 +29,9 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-[]}
       TIINGO_API_KEY: ${TIINGO_API_KEY:-}
       SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      AUTH_USERNAME: ${AUTH_USERNAME:-}
+      AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:-}
+      AUTH_SECRET: ${AUTH_SECRET:-}
     ports:
       - "8000:8000"
     volumes:

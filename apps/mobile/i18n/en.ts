@@ -11,6 +11,17 @@ const en = {
   settings: {
     title: 'Settings',
     language: 'Language',
+    account: 'Account',
+    signOut: 'Sign out',
+  },
+  auth: {
+    appName: 'FinPilot',
+    username: 'Username',
+    password: 'Password',
+    signIn: 'Sign in',
+    invalidCredentials: 'Incorrect username or password',
+    tooManyAttempts: 'Too many attempts. Try again in 15 minutes.',
+    notConfigured: 'Sign-in is not set up on the server',
   },
   watchlist: {
     empty: 'No symbols',
