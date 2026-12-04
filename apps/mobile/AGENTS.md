@@ -9,4 +9,7 @@ Read the root [AGENTS.md](../../AGENTS.md) first. This file adds Expo specifics.
 - Import `Link`, `Stack`, `router` from `expo-router`; tabs from `expo-router/js-tabs`.
 - React Native Testing Library v14: `render`, `rerender`, `unmount` and `userEvent` calls are async — `await` them.
 - `ios/` and `android/` are generated. Never create or edit them by hand; configure via `app.json`.
+- On Windows, run Jest from a path with an upper-case drive letter (`D:\...`). With a lower-case
+  cwd (`d:\...`, e.g. a shell opened by VS Code) Jest can load React twice and every router test
+  fails with "Invalid hook call".
 - Before finishing: `npm run check` (lint, typecheck, tests).

@@ -8,6 +8,7 @@ from app.core.errors import install_error_handlers
 from app.forecast.router import forecast
 from app.fundamentals.router import fundamentals
 from app.market.router import market, watchlist
+from app.portfolio.router import portfolio
 from app.strategies.router import strategies
 from app.valuation.router import valuation
 
@@ -38,7 +39,7 @@ def create_app() -> FastAPI:
     app.include_router(auth, prefix=API_PREFIX)
     # Everything else needs a signed-in user.
     signed_in = [Depends(require_user)]
-    for router in (market, watchlist, fundamentals, valuation, forecast, strategies):
+    for router in (market, watchlist, fundamentals, valuation, forecast, strategies, portfolio):
         app.include_router(router, prefix=API_PREFIX, dependencies=signed_in)
     return app
 

@@ -36,8 +36,8 @@ def db() -> Iterator[Session]:
         conn.execute(
             text(
                 "TRUNCATE securities, market_prices, watchlists, provider_usage,"
-                " companies, filings, financial_facts, forecasts, forecast_evaluations, backtests"
-                " RESTART IDENTITY"
+                " companies, filings, financial_facts, forecasts, forecast_evaluations, backtests,"
+                " portfolios, transactions, fx_rates RESTART IDENTITY"
             )
         )
     market_service.clear_search_cache()

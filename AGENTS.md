@@ -9,7 +9,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 3. [docs/architecture.md](docs/architecture.md) and [docs/api.md](docs/api.md).
 4. [docs/decisions/](docs/decisions/) — why things are the way they are.
 
-**Current phase: 5 — Backtesting & Model Evaluation (complete).** Do not start work from a later phase unless asked.
+**Current phase: 6 — Portfolio Management (complete).** Do not start work from a later phase unless asked.
 
 ## Principles
 
@@ -82,6 +82,11 @@ Add mobile packages with `npx expo install <pkg>` so versions match the Expo SDK
 | `strategies/backtest.py` | Pure: funding modes, benchmark strategies (buy and hold, DCA, dip buying) with fees and slippage; IRR and time-weighted risk. |
 | `strategies/service.py` | Use case: replay the strategies on stored closes for a period. Stateless. |
 | `strategies/router.py` | `/strategies/{symbol}`. |
+| `portfolio/ledger.py` | Pure, Decimal: replay transactions (average cost, realised gains, cash, splits) in trade and base currency. |
+| `portfolio/risk.py` | Pure: volatility, drawdown, VaR/CVaR of today's weights over past closes; concentration. |
+| `portfolio/scenario.py` | Pure, Decimal: position scenarios (buy at targets within cash reserve and exposure limit). |
+| `portfolio/service.py` | Use cases: record/edit/delete transactions (checked by replay), exchange rates, summary. |
+| `portfolio/router.py` | `/portfolio`, `/portfolio/transactions`, `/portfolio/fx/{currency}`, `/portfolio/scenario`. |
 
 New business modules go in `backend/app/<module>/` (e.g. `market/`) with their own router,
 models, schemas and service. No circular imports between modules. All financial math lives in the backend.
@@ -90,7 +95,7 @@ models, schemas and service. No circular imports between modules. All financial 
 
 | Path | Responsibility |
 |---|---|
-| `app/` | Routes only (Expo Router). `(tabs)/` holds the four tabs; `stock/[symbol].tsx` is the detail; `settings.tsx` is a modal; `login.tsx` shows when signed out (`Stack.Protected` in `_layout.tsx`). |
+| `app/` | Routes only (Expo Router). `(tabs)/` holds the four tabs; `stock/[symbol].tsx` is the detail; `settings.tsx` and `transaction.tsx` are modals; `login.tsx` shows when signed out (`Stack.Protected` in `_layout.tsx`). |
 | `components/` | Shared UI. `Screen` is the base container for every screen; `PageHeader` is the wide-window header. |
 | `hooks/` | TanStack Query hooks, one per server resource; `useSession` for the signed-in session. |
 | `services/api.ts` | The only place that calls `fetch`; sends the session token; a `401 unauthorized` signs out. `ApiError.code` carries the backend error code. |
@@ -101,11 +106,13 @@ models, schemas and service. No circular imports between modules. All financial 
 | `services/valuation.ts` | Valuation and peer endpoints and their types. |
 | `services/forecast.ts` | Forecast and backtest endpoints and their types. |
 | `services/strategies.ts` | Strategy endpoint and its types. |
+| `services/portfolio.ts` | Portfolio, transaction, exchange-rate and scenario endpoints and their types. |
 | `features/market/` | Pure logic: formatting, error-code → message, chart path math. |
 | `features/fundamentals/` | Pure logic: money/percent/period formatting, filing kinds, bar chart math. |
 | `features/valuation/` | Pure logic: assumption validation (mirrors the API limits), rate/multiple formatting. |
 | `features/forecast/` | Pure logic: fan chart geometry, target price parsing, parameter formatting. |
 | `features/strategies/` | Pure logic: assumption validation (mirrors the API limits). |
+| `features/portfolio/` | Pure logic: transaction and plan validation (mirror the API limits), New York dates, quantity and signed-money formatting. |
 | `theme/` | Design tokens, `useTheme()`, `useLayout()` (wide vs phone) and `contentColumn`. Never hard-code colors, spacing, radius or widths. |
 | `i18n/` | `en.ts` (source of truth, default) and `zh.ts`. Every UI string uses `t()`. |
 | `public/` | Copied as-is into the web build (`_headers` for Cloudflare Pages). |
@@ -132,6 +139,10 @@ models, schemas and service. No circular imports between modules. All financial 
   report the test period; keep every run, including failed and poor ones. A more complex model
   replaces a simpler one only when it is better beyond chance. Strategies are benchmarks, never
   trading signals; state their costs, period and survivorship bias.
+- **Portfolio**: transactions are the only stored truth; holdings, cash and gains are replayed from
+  them (`ledger.replay`), never stored. Every change is checked by replaying all transactions. Trades
+  record their own exchange rate to the base currency; current rates are entered by the user. Position
+  scenarios are stateless and never touch recorded data. Nothing places trades.
 - **Auth**: every new router is included with `dependencies=signed_in` in `main.py`; only `/health`
   and `/auth/login` are public. Never log passwords, hashes, tokens or `AUTH_SECRET`.
 - **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`; the `api` fixture is signed in);

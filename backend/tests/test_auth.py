@@ -106,6 +106,9 @@ def test_every_route_but_health_and_login_needs_a_token(app_client: TestClient) 
         ("GET", "/api/v1/strategies/NVDA"),
         ("GET", "/api/v1/valuation/NVDA"),
         ("GET", "/api/v1/fundamentals/NVDA"),
+        ("GET", "/api/v1/portfolio"),
+        ("POST", "/api/v1/portfolio/transactions"),
+        ("POST", "/api/v1/portfolio/scenario"),
         ("GET", "/api/v1/auth/me"),
     ]:
         response = app_client.request(method, path)

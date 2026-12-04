@@ -36,11 +36,12 @@ export function useSearch(query: string) {
   });
 }
 
-export function useStock(symbol: string) {
+export function useStock(symbol: string, enabled = true) {
   return useQuery({
     queryKey: ['stock', symbol],
     queryFn: () => getStock(symbol),
     staleTime: DAILY,
+    enabled,
   });
 }
 

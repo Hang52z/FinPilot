@@ -23,6 +23,7 @@ PostgreSQL 16
 | `valuation` | DCF, reverse DCF, historical and peer multiples; stateless, computed on request |
 | `forecast` | Return statistics, GARCH fit, Monte Carlo price distributions, walk-forward backtests and scores of past forecasts; insert-only runs |
 | `strategies` | Benchmark investment strategies replayed on stored closes with trading costs; stateless |
+| `portfolio` | Recorded transactions and exchange rates; holdings, cash, gains and risk replayed from them; stateless position scenarios |
 
 ## Boundaries
 
@@ -35,6 +36,8 @@ PostgreSQL 16
 - `fundamentals` reads stored prices from `market` (never the reverse) and never calls the price provider.
 - `forecast` reads stored closes from `market` (never the reverse) and never calls the price provider.
 - `strategies` reads stored closes from `market` (never the reverse) and never calls the price provider.
+- `portfolio` uses `market` for securities, prices and splits (never the reverse); it records
+  transactions and never places trades.
 - `valuation` uses `fundamentals` and `market` (never the reverse). Only the peer comparison may load
   a peer's prices and filings through their services.
 - Backend modules are added per phase under `backend/app/<module>/`; `core/` holds shared infrastructure only.
@@ -53,7 +56,7 @@ One Expo codebase builds iOS, Android and web. The web build is static files (`o
 hosted on Cloudflare Pages; it calls the API on a separate subdomain, allowed by `CORS_ORIGINS`.
 
 
-- Navigation: Expo Router. Four tabs (Home, Research, AI, Portfolio); Settings opens as a modal from the header.
+- Navigation: Expo Router. Four tabs (Home, Research, AI, Portfolio); Settings opens as a modal from the header; so does the transaction form (`transaction.tsx`).
 - Layout by window width, not platform: below 900 px, bottom tabs and native headers; from 900 px
   (desktop web, tablets), a left sidebar, page headers and content in a centered 720 px column.
 - Server state: TanStack Query. All requests go through `services/api.ts`.

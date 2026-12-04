@@ -41,6 +41,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const apiGet = <T>(path: string) => request<T>('GET', path);
 export const apiPost = <T>(path: string, body: unknown) => request<T>('POST', path, body);
+export const apiPut = <T>(path: string, body: unknown) => request<T>('PUT', path, body);
+export const apiPatch = (path: string, body: unknown) => request<null>('PATCH', path, body);
 export const apiDelete = (path: string) => request<null>('DELETE', path);
 
 export type Health = {
