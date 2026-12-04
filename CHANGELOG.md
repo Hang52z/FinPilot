@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Phase 7 — AI Financial Research Agent
+
+- A research assistant in the AI tab: free chat that answers with nine read-only tools over the
+  app's data and models (quote, price history, financials, filings, valuation with optional
+  assumptions, price forecast with target probabilities, model performance, portfolio and risk,
+  position scenario). It cannot change data or place trades.
+- Any OpenAI-compatible model server (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`); tested with a
+  local Ollama `gemma4:12b`.
+- Answers stream as server-sent events (`POST /api/v1/agent/chat`) with each tool call, its data card
+  and sources. Stop keeps what was written; retry replaces the last answer; a resent question is
+  stored once (`request_id`).
+- Evidence check: numbers in an answer that no tool returned are listed under it.
+- Conversations are stored (`/api/v1/agent/conversations`); each answer records tokens and cost;
+  `GET /api/v1/agent/usage` and Settings show the month's use; `LLM_MONTHLY_TOKEN_BUDGET` caps it.
+- `make eval` runs twelve key questions against the configured model and real data.
+- Migration `0007` adds `conversations` and `chat_messages`.
+
 ### Phase 6 — Portfolio Management
 
 - One personal portfolio with a base currency (AUD by default, changeable before the first

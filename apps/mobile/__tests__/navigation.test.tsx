@@ -2,13 +2,10 @@ import { userEvent } from '@testing-library/react-native';
 import { renderRouter, screen, testRouter, waitFor } from 'expo-router/testing-library';
 
 import i18n from '@/i18n';
+import { healthy, mockApi } from '@/test-utils/mockApi';
 
 beforeEach(async () => {
-  global.fetch = jest.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    json: async () => ({ status: 'ok', database: 'ok', version: '0.1.0' }),
-  });
+  mockApi({ 'GET /health': healthy });
   await i18n.changeLanguage('en');
 });
 

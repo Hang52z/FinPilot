@@ -23,6 +23,9 @@ check-mobile: ## Lint, types, tests and web build for the app
 password: ## Print AUTH_* lines for .env (asks for a username and password)
 	docker compose run --rm --no-deps backend python -m app.auth.password
 
+eval: ## Ask the research assistant the evaluation questions (needs LLM_* and data providers)
+	docker compose run --rm backend python -m app.agent.evaluation
+
 migration: ## Create a migration: make migration m="add securities"
 	docker compose run --rm backend alembic revision --autogenerate -m "$(m)"
 

@@ -32,6 +32,11 @@ Base path: `/api/v1`. JSON only. Interactive docs at `/docs` outside production.
 | `fx_rate_required` | 422 | A trade in another currency than the base currency needs `fx_rate` |
 | `invalid_date` | 422 | A date in the future (New York) or before 1970 |
 | `same_currency` | 422 | An exchange rate for the base currency itself |
+| `llm_not_configured` | 503 | No model server is set (`LLM_BASE_URL`, `LLM_MODEL`) |
+| `ai_budget_exceeded` | 429 | This month's `LLM_MONTHLY_TOKEN_BUDGET` is used up |
+| `duplicate_request` | 409 | A question with this `request_id` was already received; nothing is stored again |
+| `conversation_not_found` | 404 | No conversation with this id |
+| `nothing_to_retry` | 409 | The conversation has no messages |
 
 When the provider fails but data is stored, endpoints return the stored data with `200`; its
 `date` / `as_of` / `fetched_at` show how old it is.
@@ -587,3 +592,107 @@ changes the recorded portfolio. One currency throughout (the stock's); fractiona
   through each level, so at a level every step at that price or above has been bought. `hold` buys
   nothing; `plan` buys at each target; `now` buys all the planned amounts at today's price. `gain` is
   value minus cost: negative values are the potential loss. `exposure` is percent of the budget.
+
+## Research assistant
+
+A chat assistant that answers with the tools below, never from memory. Every tool reads data through
+the services above; none changes recorded data or places trades. The model is any OpenAI-compatible
+chat completions server (`LLM_BASE_URL`, `LLM_MODEL`, optional `LLM_API_KEY`); a local Ollama needs
+no key and costs nothing.
+
+### `POST /agent/chat`
+
+```json
+{"conversation_id": null, "request_id": "m3x9k2-4f8a1c0d2e", "message": "What did NVDA close at?", "language": "en"}
+```
+
+`conversation_id: null` starts a conversation (titled with the start of the question). `request_id`
+(8–64 of `A–Z a–z 0–9 _ -`) is chosen by the client: the question is stored once, and a resent request
+answers `409 duplicate_request`. `message` is 1–4,000 characters; `language` is `en` or `zh`.
+Errors before the answer starts (`llm_not_configured`, `ai_budget_exceeded`, `duplicate_request`,
+`conversation_not_found`) are ordinary JSON error responses.
+
+The answer is a stream of server-sent events (`text/event-stream`):
+
+| Event | Data |
+|---|---|
+| `start` | `{"conversation_id": 7, "question": <message>}` — the stored question |
+| `tool` | `{"name": "get_stock_quote"}` — a tool call starts |
+| `tool_result` | `{"name", "arguments", "error", "card", "sources"}` — see below |
+| `delta` | `{"text": "NVDA closed at "}` — answer text as it is written |
+| `done` | `<message>` — the stored answer |
+| `error` | `{"error": "internal_error"}` — an unexpected failure; nothing more follows |
+
+Closing the connection stops the answer; what was written is stored with `status: "stopped"`.
+A failure of the model server is stored with `status: "failed"`, `error: "llm_unavailable"`. A
+connection that fails before any output is retried once; a tool whose data provider is temporarily
+unavailable is retried once.
+
+A message:
+
+```json
+{
+  "id": 8, "role": "assistant", "status": "complete", "error": null,
+  "content": "NVDA closed at **$157.00** on 2026-11-25, up 0.64%.",
+  "tools": [
+    {
+      "name": "get_stock_quote", "arguments": {"symbol": "nvda"}, "error": null,
+      "card": {"type": "quote", "symbol": "NVDA", "name": "NVIDIA Corp", "currency": "USD",
+               "close": "157.0000", "date": "2026-11-25", "change_pct": "0.64", "...": "..."},
+      "sources": [{"tool": "quote", "source": "tiingo", "symbol": "NVDA", "as_of": "2026-11-25"}]
+    }
+  ],
+  "unsupported": [],
+  "model": "gemma4:12b", "input_tokens": 150, "output_tokens": 30, "cost": "0.000000",
+  "created_at": "2026-11-26T01:00:00Z"
+}
+```
+
+- `tools[].error` is a machine code: a service error (`symbol_not_found`, `insufficient_history`, …),
+  `invalid_arguments` (the model's arguments failed the input schema; the model is told why),
+  `unknown_tool`, or `tool_failed` (an unexpected error, logged). The model receives the same code.
+- `card` is what the app draws (`quote`, `valuation`, `forecast` with its bands, `portfolio`), or null.
+- `unsupported`: numbers in the answer that no tool result of the conversation and no question
+  contains, at the precision written (thousands, millions, billions, 万 and 亿 are recognised;
+  integers below 10 are not checked). A number the model computed itself is listed here.
+- `cost` is US dollars: `input_tokens × LLM_INPUT_PRICE + output_tokens × LLM_OUTPUT_PRICE`, per
+  million tokens.
+
+An answer runs at most `LLM_MAX_TOOL_ROUNDS` (6) rounds of tool calls; the last round offers no tools,
+so the model must answer with what it has. Each request sends the system prompt, the tool schemas and
+the newest earlier messages that fit in `LLM_HISTORY_TOKENS` (3,000, estimated) — earlier tool data is
+not resent.
+
+### Tools
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `get_stock_quote` | `symbol` | Last daily close, its date and change, 52-week range |
+| `get_stock_history` | `symbol`, `range` (`1M`…`MAX`, default `1Y`) | First and last close, adjusted change in percent, highest and lowest close |
+| `get_company_financials` | `symbol`, `period` (`annual`/`quarterly`) | The last four periods: revenue, net income, EPS, cash flows, cash, debt, margins and growth, each period's filing; P/E and P/FCF |
+| `get_company_filings` | `symbol` | The latest ten SEC filings with items and links |
+| `get_valuation` | `symbol`, optional `growth`, `high_growth_years`, `fade_years`, `discount_rate`, `terminal_growth` | DCF value per share and upside, scenarios, reverse-DCF implied growth, historical P/E and P/FCF |
+| `get_price_forecast` | `symbol`, `horizon_days` (7/30/90/180), optional `target_price` | Price percentiles, probability of a loss and of a 10% fall, VaR/CVaR, end and touch probability of the target, `validated` |
+| `get_model_performance` | `symbol` | The latest backtest: selected and validated models per horizon |
+| `get_portfolio` | none | Holdings, cash, gains, risk, concentration, missing exchange rates |
+| `simulate_position_strategy` | `symbol`, `cash`, `targets` [{`price`, `amount`}], optional `max_exposure_pct`, `min_cash` | `POST /portfolio/scenario` from today's close and the recorded holding |
+
+### Conversations and usage
+
+| Request | Response |
+|---|---|
+| `GET /agent/conversations` | `{"conversations": [{"id", "title", "updated_at"}]}`, most recent first |
+| `GET /agent/conversations/{id}` | `{"id", "title", "updated_at", "messages": [<message>]}` |
+| `DELETE /agent/conversations/{id}` | `204` |
+| `POST /agent/conversations/{id}/retry` `{"language": "en"}` | Deletes the last answer and streams a new one (same events; `start.question` is null) |
+| `GET /agent/usage` | `{"model", "month": {"answers", "input_tokens", "output_tokens", "cost"}, "total": {...}, "monthly_token_budget", "input_price", "output_price"}` |
+
+`month` is the current calendar month in UTC. With `LLM_MONTHLY_TOKEN_BUDGET` set, new questions and
+retries answer `429 ai_budget_exceeded` once the month's input and output tokens reach it.
+
+### Evaluation
+
+`make eval` asks the questions in `backend/app/agent/eval_cases.json` with the configured model and
+real data. A case passes when the answer completes, calls the expected tools, mentions what it must
+(for example that a forecast is not validated) and has no `unsupported` numbers.
+

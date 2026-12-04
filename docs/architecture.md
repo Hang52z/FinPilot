@@ -24,6 +24,7 @@ PostgreSQL 16
 | `forecast` | Return statistics, GARCH fit, Monte Carlo price distributions, walk-forward backtests and scores of past forecasts; insert-only runs |
 | `strategies` | Benchmark investment strategies replayed on stored closes with trading costs; stateless |
 | `portfolio` | Recorded transactions and exchange rates; holdings, cash, gains and risk replayed from them; stateless position scenarios |
+| `agent` | Research assistant: an OpenAI-compatible model calling read-only tools over the other modules; conversations, evidence check of numbers, token use and cost |
 
 ## Boundaries
 
@@ -40,6 +41,9 @@ PostgreSQL 16
   transactions and never places trades.
 - `valuation` uses `fundamentals` and `market` (never the reverse). Only the peer comparison may load
   a peer's prices and filings through their services.
+- `agent` uses the other modules' services through its tools (never the reverse) and has no models
+  of its own (its one calculation is a period's price change in `get_stock_history`). The model sees only tool results; it cannot write data or place trades.
+  `agent/llm.py` is the only file that knows the chat completions wire format.
 - Backend modules are added per phase under `backend/app/<module>/`; `core/` holds shared infrastructure only.
 
 ## Environments
@@ -56,7 +60,7 @@ One Expo codebase builds iOS, Android and web. The web build is static files (`o
 hosted on Cloudflare Pages; it calls the API on a separate subdomain, allowed by `CORS_ORIGINS`.
 
 
-- Navigation: Expo Router. Four tabs (Home, Research, AI, Portfolio); Settings opens as a modal from the header; so does the transaction form (`transaction.tsx`).
+- Navigation: Expo Router. Four tabs (Home, Research, AI, Portfolio); Settings opens as a modal from the header; so do the transaction form (`transaction.tsx`) and the assistant's conversation list (`conversations.tsx`).
 - Layout by window width, not platform: below 900 px, bottom tabs and native headers; from 900 px
   (desktop web, tablets), a left sidebar, page headers and content in a centered 720 px column.
 - Server state: TanStack Query. All requests go through `services/api.ts`.
