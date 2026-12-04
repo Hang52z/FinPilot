@@ -8,6 +8,7 @@ import { Change } from '@/components/Change';
 import { ErrorRow } from '@/components/ErrorRow';
 import { Forecast } from '@/components/Forecast';
 import { PageHeader } from '@/components/PageHeader';
+import { PositionPlan } from '@/components/PositionPlan';
 import { Fundamentals } from '@/components/Fundamentals';
 import { PriceChart, type ChartPoint } from '@/components/PriceChart';
 import { Segmented } from '@/components/Segmented';
@@ -152,6 +153,10 @@ export default function StockScreen() {
         <Forecast symbol={symbol} enabled={!stock.isPending} />
 
         <Strategies symbol={symbol} enabled={!stock.isPending} />
+
+        {last && stock.data ? (
+          <PositionPlan symbol={symbol} price={last.close} currency={stock.data.currency} />
+        ) : null}
 
         <Fundamentals symbol={symbol} enabled={!stock.isPending} />
 

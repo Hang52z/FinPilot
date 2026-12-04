@@ -26,6 +26,12 @@ Base path: `/api/v1`. JSON only. Interactive docs at `/docs` outside production.
 | `provider_not_configured` | 503 | No provider API key is set and nothing is stored for this request |
 | `company_not_found` | 404 | The symbol has no SEC registrant (e.g. most ETFs) |
 | `insufficient_history` | 422 | Too few stored closes for a forecast or backtest (about a year is needed), or for the strategy period |
+| `transaction_not_found` | 404 | No transaction with this id |
+| `insufficient_shares` | 409 | The change would leave a sale of more shares than held at its date; nothing is saved |
+| `portfolio_not_empty` | 409 | The base currency can change only before the first transaction |
+| `fx_rate_required` | 422 | A trade in another currency than the base currency needs `fx_rate` |
+| `invalid_date` | 422 | A date in the future (New York) or before 1970 |
+| `same_currency` | 422 | An exchange rate for the base currency itself |
 
 When the provider fails but data is stored, endpoints return the stored data with `200`; its
 `date` / `as_of` / `fetched_at` show how old it is.
@@ -440,3 +446,144 @@ stored forecast whose horizon has passed.
   worst 5% of days) from daily time-weighted returns, so deposits do not count as gains.
 - Results are computed on request and not stored: the same closes and parameters give the same result.
 - Survivorship bias: the security is one that is still listed today, which flatters past results.
+
+## Portfolio
+
+One personal portfolio. Holdings, cash and gains are replayed from the transactions on every request
+and never stored, so an edit or deletion updates everything. Nothing here places trades.
+
+- **Base currency**: `AUD` by default; changeable (`PATCH /portfolio {"base_currency": "USD"}`, 204)
+  only while there are no transactions, because each trade records its rate to the base currency.
+- **Trades** (`buy`, `sell`) are in the security's currency with `fx_rate` = base currency per unit of
+  it on the trade date (required unless the currencies are the same). Cash is held in the base
+  currency: a purchase is paid from it at that rate, a sale is paid into it. **Deposits** and
+  **withdrawals** have only `amount`, in the base currency. Cash may go negative when purchases exceed
+  recorded deposits; it is shown as it is.
+- **Average cost method**: a sale removes shares at the average cost held (fees included), so it
+  changes neither the average nor the remaining cost. Realised gains in the base currency use the
+  purchase and sale rates, so they include exchange-rate gains.
+- **Splits** stored with the prices change the share count of earlier purchases, not their cost.
+  Dividends are not recorded.
+
+### `GET /portfolio`
+
+Example from the test suite's sample prices:
+
+```json
+{
+  "base_currency": "AUD", "transactions": 3,
+  "holdings": [
+    {"symbol": "AMD", "name": "AMD Inc", "currency": "USD", "quantity": "20",
+     "average_cost": "95.0000", "cost": "1900.00", "cost_base": "2850.00",
+     "price": "106.6600", "price_date": "2026-11-13", "value": "2133.20", "value_base": "3413.12",
+     "gain": "233.20", "gain_pct": "12.27", "gain_base": "563.12", "weight": "31.14"},
+    {"symbol": "NVDA", "...": "..."}
+  ],
+  "totals": {"holdings_value": "5919.68", "cash": "5042.50", "cash_weight": "46.00",
+             "total_value": "10962.18", "cost": "4957.50", "gain": "962.18", "gain_pct": "19.41",
+             "realized": "0.00", "deposited": "10000.00"},
+  "fx_rates": [{"currency": "USD", "rate": "1.6", "as_of": "2026-11-13",
+                "entered_at": "2026-11-26T01:00:00Z"}],
+  "fx_missing": [],
+  "risk": {"observations": 261, "data_from": "2025-11-13", "data_as_of": "2026-11-13",
+           "volatility": "7.48", "max_drawdown": "8.86", "var": "0.65", "var_amount": "71.60",
+           "cvar": "0.66"},
+  "risk_unavailable": null,
+  "concentration": {"largest": "31.14", "largest_symbol": "AMD", "effective_holdings": "1.95"},
+  "prices_as_of": "2026-11-13",
+  "source": "tiingo"
+}
+```
+
+- `holdings`: open positions, largest base value first. `price` is the last stored daily close
+  (synced first when stale) with its `price_date`. `*_base` amounts are in the base currency: costs at
+  the purchase rates, values at the current rate from `fx_rates`. Without a current rate for a
+  holding's currency, its `value_base`, `gain_base` and `weight` are null, the currency is listed in
+  `fx_missing`, and the totals that need it are null. Percents: `gain_pct` of cost, `weight` of
+  `total_value`.
+- `risk`: today's holdings at today's weights (cash earns nothing) over the past year of common
+  adjusted closes: annualised `volatility`, `max_drawdown`, one-day historical `var` (95%) in percent
+  and `var_amount` in the base currency, `cvar` (mean loss on the worst 5% of days). Exchange-rate
+  changes are not included. Null with `risk_unavailable` = `prices_missing`, `fx_rate_missing`,
+  `insufficient_history` (fewer than 60 common returns) or `no_value` (total value not above zero).
+- `concentration`: the largest holding's share of the total value, and the effective number of
+  holdings (1 / sum of squared holding shares; n for n equal holdings).
+
+### `PUT /portfolio/fx/{currency}`
+
+`{"rate": "1.6", "as_of": "2026-11-13"}` → the stored rate. Base currency per unit of `currency`
+(3 upper-case letters), entered by the user; one current rate per currency. Rates are cleared when the
+base currency changes.
+
+### Transactions
+
+| Method | Path | |
+|---|---|---|
+| `GET` | `/portfolio/transactions` | `{"base_currency": "AUD", "transactions": [...]}`, newest first |
+| `POST` | `/portfolio/transactions` | Record one; `201`, or `200` with the first one for a repeated `request_id` |
+| `PUT` | `/portfolio/transactions/{id}` | Replace its fields (same body without `request_id`) |
+| `DELETE` | `/portfolio/transactions/{id}` | `204` |
+
+```json
+{"request_id": "m4x2a9-k3j8d0q1", "kind": "buy", "trade_date": "2026-01-05", "symbol": "NVDA",
+ "quantity": "10", "price": "140", "fee": "5", "fx_rate": "1.5"}
+```
+
+```json
+{"id": 2, "kind": "buy", "trade_date": "2026-01-05", "symbol": "NVDA", "quantity": "10",
+ "price": "140", "fee": "5.00", "amount": null, "currency": "USD", "fx_rate": "1.5",
+ "cash_change": "-2107.50", "created_at": "2026-11-26T01:00:00Z",
+ "updated_at": "2026-11-26T01:00:00Z"}
+```
+
+- `request_id`: 8–64 characters `A–Z a–z 0–9 _ -`, chosen by the client once per new transaction, so
+  a retried request records it once.
+- Limits: `quantity` above 0 with up to 8 decimals; `price` above 0 with up to 6; `fee` 0 or more
+  with up to 2 (default 0); `amount` above 0 with up to 2; `fx_rate` above 0 with up to 8.
+  `trade_date` is the market date, not after today in New York.
+- Every change is checked by replaying all transactions: one that leaves a sale of more shares than
+  held at its date (`409 insufficient_shares`) is not saved.
+- `cash_change`: the effect on cash in the base currency.
+
+### `POST /portfolio/scenario`
+
+What adding to one stock at lower prices does to its cost, cash and risk. Stateless: it never reads or
+changes the recorded portfolio. One currency throughout (the stock's); fractional shares; no fees.
+
+```json
+{"price": "100", "budget": "10000", "shares": "10", "average_cost": "120", "cash": "5000",
+ "steps": [{"price": "90", "amount": "2000"}, {"price": "80", "amount": "2000"}],
+ "max_exposure": "50", "min_cash": "1000"}
+```
+
+```json
+{
+  "steps": [
+    {"price": "90", "amount": "2000", "invested": "2000.00", "limited_by": null,
+     "after": {"shares": "32.22222222", "average_cost": "99.3103", "cash": "3000.00"},
+     "exposure": "29.00"},
+    {"price": "80", "...": "..."}
+  ],
+  "levels": [
+    {"price": "80.0000", "change": "-20.00", "outcomes": {
+      "hold": {"shares": "10", "average_cost": "120.0000", "cash": "5000.00", "value": "800.00",
+               "gain": "-400.00", "exposure": "8.00"},
+      "plan": {"shares": "57.22222222", "average_cost": "90.8738", "cash": "1000.00",
+               "value": "4577.78", "gain": "-622.22", "exposure": "45.78"},
+      "now": {"shares": "50", "average_cost": "104.0000", "cash": "1000.00", "value": "4000.00",
+              "gain": "-1200.00", "exposure": "40.00"}}},
+    {"...": "..."}
+  ]
+}
+```
+
+- Inputs: today's `price`; `budget` (the base of the exposure limit); the initial position (`shares`,
+  `average_cost`, required when `shares` is above 0); `cash` available; 1–5 `steps` (target prices
+  below `price`, all different, with the amount to invest at each); `max_exposure` (percent of the
+  budget, default 100); `min_cash` (a reserve never spent, default 0).
+- Each purchase is limited by the cash above the reserve and by the exposure limit (position value at
+  the purchase price as a share of `budget`); `limited_by` says which limit cut it.
+- `levels`: today's price, each target, then half the lowest price. The price is assumed to fall
+  through each level, so at a level every step at that price or above has been bought. `hold` buys
+  nothing; `plan` buys at each target; `now` buys all the planned amounts at today's price. `gain` is
+  value minus cost: negative values are the potential loss. `exposure` is percent of the budget.

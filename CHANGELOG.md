@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Phase 6 — Portfolio Management
+
+- One personal portfolio with a base currency (AUD by default, changeable before the first
+  transaction). Buys and sells with quantity, price, fee and the exchange rate of the day; deposits
+  and withdrawals in the base currency. Recording is idempotent (`request_id`); every edit or deletion
+  is checked by replaying all transactions, so a sale can never exceed the shares held.
+- Holdings, average cost (fees included), realised and unrealised gains in the trade and base
+  currencies (exchange-rate gains included), cash, total value and allocation, all replayed from the
+  transactions. Splits adjust earlier purchases.
+- Current exchange rates entered by hand with their date; values that need a missing rate stay null.
+- Risk of today's holdings over the past year: volatility, max drawdown, one-day VaR and CVaR,
+  largest holding and effective number of holdings.
+- Position scenario: buying at target prices within a cash reserve and maximum exposure, compared with
+  holding and with buying everything now, at today's price, each target and half the lowest price.
+  Stateless; never changes the recorded portfolio.
+- `GET`/`PATCH /api/v1/portfolio`, `PUT /api/v1/portfolio/fx/{currency}`,
+  `/api/v1/portfolio/transactions` (list, create, replace, delete), `POST /api/v1/portfolio/scenario`.
+  Migration `0006` adds `portfolios`, `transactions` and `fx_rates`.
+- App: the Portfolio tab (value, holdings, exchange rates, risk, transactions), a transaction form,
+  and a Position plan section on the stock page.
+
 ### Sign-in
 
 - One account set on the server (`AUTH_USERNAME`, `AUTH_PASSWORD_HASH`, `AUTH_SECRET`; `make password`

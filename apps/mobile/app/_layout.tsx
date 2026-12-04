@@ -64,6 +64,7 @@ export default function RootLayout() {
               name="settings"
               options={{ title: t('settings.title'), presentation: 'modal' }}
             />
+            <Stack.Screen name="transaction" options={{ presentation: 'modal' }} />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="login" options={{ headerShown: false }} />

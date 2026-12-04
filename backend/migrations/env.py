@@ -8,6 +8,7 @@ from app.core.db import Base
 from app.forecast import models as forecast_models  # noqa: F401  (register tables)
 from app.fundamentals import models as fundamentals_models  # noqa: F401
 from app.market import models as market_models  # noqa: F401
+from app.portfolio import models as portfolio_models  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", get_settings().database_url)
