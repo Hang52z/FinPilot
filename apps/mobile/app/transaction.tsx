@@ -17,7 +17,6 @@ import {
   draftFrom,
   emptyDraft,
   isTrade,
-  newRequestId,
   saveErrorKey,
   todayInNewYork,
   validateTransaction,
@@ -28,7 +27,7 @@ import {
 import type { TranslationKey } from '@/i18n';
 import { useDebounced, useStock } from '@/hooks/useMarket';
 import { useDeleteTransaction, useSaveTransaction, useTransactions } from '@/hooks/usePortfolio';
-import { ApiError } from '@/services/api';
+import { ApiError, newRequestId } from '@/services/api';
 import { KINDS, type Transaction } from '@/services/portfolio';
 import { contentColumn, useTheme } from '@/theme';
 

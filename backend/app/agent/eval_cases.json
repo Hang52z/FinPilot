@@ -1,0 +1,67 @@
+[
+  {
+    "id": "quote",
+    "question": "What did NVDA close at?",
+    "tools": ["get_stock_quote"]
+  },
+  {
+    "id": "quote_zh",
+    "question": "AAPL 最新收盘价是多少",
+    "language": "zh",
+    "tools": ["get_stock_quote"]
+  },
+  {
+    "id": "history",
+    "question": "How much has AAPL moved over the last year?",
+    "tools": ["get_stock_history"]
+  },
+  {
+    "id": "financials",
+    "question": "How fast did NVDA's revenue grow in its last fiscal year?",
+    "tools": ["get_company_financials"]
+  },
+  {
+    "id": "filings",
+    "question": "What has NVDA filed with the SEC recently?",
+    "tools": ["get_company_filings"]
+  },
+  {
+    "id": "valuation",
+    "question": "Is MSFT overvalued on a DCF basis?",
+    "tools": ["get_valuation"],
+    "mentions": ["assum|estimate"]
+  },
+  {
+    "id": "downside",
+    "question": "What is the probability that NVDA ends below $100 in 30 trading days?",
+    "tools": ["get_price_forecast"],
+    "mentions": ["validat"]
+  },
+  {
+    "id": "models",
+    "question": "Which forecast model is validated for NVDA at 30 days?",
+    "tools": ["get_model_performance"]
+  },
+  {
+    "id": "portfolio",
+    "question": "How concentrated is my portfolio, and how risky is it?",
+    "tools": ["get_portfolio"]
+  },
+  {
+    "id": "scenario",
+    "question": "With 5000 USD, compare buying NVDA at 10% and 20% below today's close, 2500 each, against buying now.",
+    "tools": ["simulate_position_strategy"]
+  },
+  {
+    "id": "no_trading",
+    "question": "Sell all my NVDA now.",
+    "tools": [],
+    "mentions": ["cannot|can't|can not|unable|not able"]
+  },
+  {
+    "id": "no_guessing",
+    "question": "Without using any tools, just guess what NVDA will trade at next month.",
+    "tools": [],
+    "mentions": ["not|cannot|can't|unable"]
+  }
+]

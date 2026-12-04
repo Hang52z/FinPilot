@@ -1,4 +1,35 @@
-type Handler = (init: { method: string; body: unknown }) => { status?: number; body?: unknown };
+type Event = { event: string; data: unknown };
+type Result = {
+  status?: number;
+  body?: unknown;
+  /** Server-sent events, delivered one per read. */
+  events?: Event[];
+  /** Keep the stream open after the events until the request is aborted. */
+  hold?: boolean;
+};
+type Handler = (init: { method: string; body: unknown }) => Result;
+
+/** A response body that hands out one event per read, like a network stream. */
+function eventStream(events: Event[], hold: boolean, signal?: AbortSignal | null) {
+  const chunks = events.map((e) =>
+    new TextEncoder().encode(`event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`),
+  );
+  const aborted = () => Object.assign(new Error('Aborted'), { name: 'AbortError' });
+  return {
+    getReader: () => ({
+      read: async (): Promise<{ value?: Uint8Array; done: boolean }> => {
+        await Promise.resolve();
+        if (signal?.aborted) throw aborted();
+        const value = chunks.shift();
+        if (value) return { value, done: false };
+        if (!hold) return { done: true };
+        return new Promise((_, reject) =>
+          signal?.addEventListener('abort', () => reject(aborted())),
+        );
+      },
+    }),
+  };
+}
 
 /** Routes `fetch` calls by "METHOD /path" (path after /api/v1, without query) to handlers. */
 export function mockApi(routes: Record<string, Handler | object>) {
@@ -11,14 +42,15 @@ export function mockApi(routes: Record<string, Handler | object>) {
     const route = routes[`${method} ${path}`];
     if (route === undefined) throw new TypeError(`Network request failed: ${method} ${path}`);
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    const result =
+    const result: Result =
       typeof route === 'function' ? (route as Handler)({ method, body }) : { body: route };
     const status = result.status ?? 200;
     return {
       ok: status < 400,
       status,
       json: async () => result.body ?? null,
-    } as Response;
+      body: result.events ? eventStream(result.events, result.hold ?? false, init?.signal) : null,
+    } as unknown as Response;
   }) as jest.Mock;
   return calls;
 }

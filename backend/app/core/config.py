@@ -1,3 +1,4 @@
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
@@ -36,12 +37,33 @@ class Settings(BaseSettings):
     auth_password_hash: SecretStr | None = None
     auth_secret: SecretStr | None = None
 
+    # Research assistant: any OpenAI-compatible chat completions API, e.g. a local Ollama at
+    # http://host.docker.internal:11434/v1. Without a base URL and model, chat answers
+    # llm_not_configured. Prices are US dollars per million tokens (0 for a local model).
+    llm_base_url: str | None = None
+    llm_model: str | None = None
+    llm_api_key: SecretStr | None = None
+    llm_timeout_seconds: float = 120.0
+    llm_max_output_tokens: int = 2048
+    llm_max_tool_rounds: int = 6
+    # Tokens of earlier messages sent with each question; older messages are left out. Kept small
+    # enough for an 8K context (Ollama's default) with the ~1.3K-token prompt and tool results.
+    llm_history_tokens: int = 3000
+    llm_input_price: Decimal = Decimal(0)
+    llm_output_price: Decimal = Decimal(0)
+    # Tokens per calendar month (UTC); chat answers ai_budget_exceeded beyond it. None: no limit.
+    llm_monthly_token_budget: int | None = None
+
     @field_validator(
         "tiingo_api_key",
         "sec_user_agent",
         "auth_username",
         "auth_password_hash",
         "auth_secret",
+        "llm_base_url",
+        "llm_model",
+        "llm_api_key",
+        "llm_monthly_token_budget",
         mode="before",
     )
     @classmethod

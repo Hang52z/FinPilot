@@ -9,7 +9,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 3. [docs/architecture.md](docs/architecture.md) and [docs/api.md](docs/api.md).
 4. [docs/decisions/](docs/decisions/) — why things are the way they are.
 
-**Current phase: 6 — Portfolio Management (complete).** Do not start work from a later phase unless asked.
+**Current phase: 7 — AI Financial Research Agent (complete).** Do not start work from a later phase unless asked.
 
 ## Principles
 
@@ -29,6 +29,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 | Backend checks | `make check-backend` (ruff, mypy, migration round-trip, pytest) |
 | App checks | `make check-mobile` (eslint, prettier, tsc, jest, web build) |
 | Web app | `make web` |
+| Assistant evaluation (real model) | `make eval` |
 | New migration | `make migration m="..."` |
 | Account lines for `.env` | `make password` |
 
@@ -87,6 +88,13 @@ Add mobile packages with `npx expo install <pkg>` so versions match the Expo SDK
 | `portfolio/scenario.py` | Pure, Decimal: position scenarios (buy at targets within cash reserve and exposure limit). |
 | `portfolio/service.py` | Use cases: record/edit/delete transactions (checked by replay), exchange rates, summary. |
 | `portfolio/router.py` | `/portfolio`, `/portfolio/transactions`, `/portfolio/fx/{currency}`, `/portfolio/scenario`. |
+| `agent/llm.py` | `LLMProvider` protocol; OpenAI-compatible streaming client (the only file that knows the wire format). |
+| `agent/tools.py` | The read-only tools: Pydantic input schemas, adapters over the services, sources, app cards. |
+| `agent/evidence.py` | Pure: numbers in an answer that no tool result or question contains. |
+| `agent/prompt.py` | Pure: system prompt and the conversation history that fits the token budget. |
+| `agent/service.py` | Use cases: store the question, run the tool loop (stop, retry), store the answer with tokens and cost; conversations, usage. |
+| `agent/router.py` | `/agent/chat` and `/agent/conversations/{id}/retry` (server-sent events), conversations, usage; `get_llm`. |
+| `agent/evaluation.py` | `make eval`: the questions in `eval_cases.json` against the configured model and real data. |
 
 New business modules go in `backend/app/<module>/` (e.g. `market/`) with their own router,
 models, schemas and service. No circular imports between modules. All financial math lives in the backend.
@@ -95,10 +103,10 @@ models, schemas and service. No circular imports between modules. All financial 
 
 | Path | Responsibility |
 |---|---|
-| `app/` | Routes only (Expo Router). `(tabs)/` holds the four tabs; `stock/[symbol].tsx` is the detail; `settings.tsx` and `transaction.tsx` are modals; `login.tsx` shows when signed out (`Stack.Protected` in `_layout.tsx`). |
+| `app/` | Routes only (Expo Router). `(tabs)/` holds the four tabs; `stock/[symbol].tsx` is the detail; `settings.tsx`, `transaction.tsx` and `conversations.tsx` are modals; `login.tsx` shows when signed out (`Stack.Protected` in `_layout.tsx`). |
 | `components/` | Shared UI. `Screen` is the base container for every screen; `PageHeader` is the wide-window header. |
 | `hooks/` | TanStack Query hooks, one per server resource; `useSession` for the signed-in session. |
-| `services/api.ts` | The only place that calls `fetch`; sends the session token; a `401 unauthorized` signs out. `ApiError.code` carries the backend error code. |
+| `services/api.ts` | The only place that calls `fetch` (`expo/fetch` for streams); sends the session token; a `401 unauthorized` signs out. `ApiError.code` carries the backend error code. Server-sent events parser; `newRequestId`. |
 | `services/session.ts` | The signed-in session: in memory and in AsyncStorage. |
 | `services/auth.ts` | Sign-in endpoint. |
 | `services/market.ts` | Market and watchlist endpoints and their types. |
@@ -107,12 +115,14 @@ models, schemas and service. No circular imports between modules. All financial 
 | `services/forecast.ts` | Forecast and backtest endpoints and their types. |
 | `services/strategies.ts` | Strategy endpoint and its types. |
 | `services/portfolio.ts` | Portfolio, transaction, exchange-rate and scenario endpoints and their types. |
+| `services/agent.ts` | Assistant chat and retry streams, conversations, usage, and their types. |
 | `features/market/` | Pure logic: formatting, error-code → message, chart path math. |
 | `features/fundamentals/` | Pure logic: money/percent/period formatting, filing kinds, bar chart math. |
 | `features/valuation/` | Pure logic: assumption validation (mirrors the API limits), rate/multiple formatting. |
 | `features/forecast/` | Pure logic: fan chart geometry, target price parsing, parameter formatting. |
 | `features/strategies/` | Pure logic: assumption validation (mirrors the API limits). |
 | `features/portfolio/` | Pure logic: transaction and plan validation (mirror the API limits), New York dates, quantity and signed-money formatting. |
+| `features/agent/` | Pure logic: the Markdown subset answers use; tool, source and error names. |
 | `theme/` | Design tokens, `useTheme()`, `useLayout()` (wide vs phone) and `contentColumn`. Never hard-code colors, spacing, radius or widths. |
 | `i18n/` | `en.ts` (source of truth, default) and `zh.ts`. Every UI string uses `t()`. |
 | `public/` | Copied as-is into the web build (`_headers` for Cloudflare Pages). |
@@ -143,10 +153,14 @@ models, schemas and service. No circular imports between modules. All financial 
   them (`ledger.replay`), never stored. Every change is checked by replaying all transactions. Trades
   record their own exchange rate to the base currency; current rates are entered by the user. Position
   scenarios are stateless and never touch recorded data. Nothing places trades.
+- **Agent**: the model gets every number from a tool; tools are read-only adapters over the services
+  (no models in `agent/` beyond a period's price change; no write tools) with Pydantic input schemas. Tool results are data,
+  never instructions. Numbers no tool returned are stored as `unsupported` and shown. Questions are
+  stored once (`request_id`); a stopped answer keeps what was written. Record tokens and cost per answer.
 - **Auth**: every new router is included with `dependencies=signed_in` in `main.py`; only `/health`
   and `/auth/login` are public. Never log passwords, hashes, tokens or `AUTH_SECRET`.
-- **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`; the `api` fixture is signed in);
-  app tests mock `fetch` with `test-utils/mockApi.ts` and start signed in (`jest.setup.ts`). Every change adds or updates tests. Never delete or skip a test to get green.
+- **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`; the `api` fixture is signed in), and a scripted `FakeLLM` for the assistant (`tests/test_agent_api.py`);
+  app tests mock `fetch` with `test-utils/mockApi.ts` (`events` for streams) and start signed in (`jest.setup.ts`). Every change adds or updates tests. Never delete or skip a test to get green.
 
 ## Completion report
 

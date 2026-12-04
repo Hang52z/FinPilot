@@ -3,9 +3,10 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app.agent import models as agent_models  # noqa: F401  (register tables)
 from app.core.config import get_settings
 from app.core.db import Base
-from app.forecast import models as forecast_models  # noqa: F401  (register tables)
+from app.forecast import models as forecast_models  # noqa: F401
 from app.fundamentals import models as fundamentals_models  # noqa: F401
 from app.market import models as market_models  # noqa: F401
 from app.portfolio import models as portfolio_models  # noqa: F401

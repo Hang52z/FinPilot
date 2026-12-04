@@ -40,10 +40,6 @@ export function todayInNewYork(now: Date = new Date()): string {
 }
 
 /** A key for one new transaction: a retried save records it once. */
-export function newRequestId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-}
-
 export function emptyDraft(today: string): Draft {
   return {
     kind: 'buy',

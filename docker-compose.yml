@@ -32,6 +32,15 @@ services:
       AUTH_USERNAME: ${AUTH_USERNAME:-}
       AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:-}
       AUTH_SECRET: ${AUTH_SECRET:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_INPUT_PRICE: ${LLM_INPUT_PRICE:-0}
+      LLM_OUTPUT_PRICE: ${LLM_OUTPUT_PRICE:-0}
+      LLM_MONTHLY_TOKEN_BUDGET: ${LLM_MONTHLY_TOKEN_BUDGET:-}
+    # Reaches a model server on this computer (Ollama) as host.docker.internal on every OS.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8000:8000"
     volumes:

@@ -2,7 +2,7 @@
 
 AI financial research app for iOS, Android and the web. Research only — it never places trades.
 
-Status: **Phase 6 — Portfolio Management**. See [PLAN.md](PLAN.md) for the roadmap.
+Status: **Phase 7 — AI Financial Research Agent**. See [PLAN.md](PLAN.md) for the roadmap.
 
 ## Requirements
 
