@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
@@ -9,7 +10,7 @@ import { useNotificationSettings, useSaveNotificationSettings } from '@/hooks/us
 import { useSession } from '@/hooks/useSession';
 import { languages, setLanguage } from '@/i18n';
 import type { NotificationSettings } from '@/services/notifications';
-import { setSession } from '@/services/session';
+import { signOut } from '@/services/auth';
 import { useTheme } from '@/theme';
 
 export default function SettingsScreen() {
@@ -37,26 +38,40 @@ export default function SettingsScreen() {
           {t('settings.account')}
         </Text>
         <View
-          style={[
-            styles.row,
-            {
-              backgroundColor: colors.surface,
-              borderRadius: radius.md,
-              padding: spacing.md,
-              marginBottom: spacing.lg,
-            },
-          ]}
+          style={{
+            backgroundColor: colors.surface,
+            borderRadius: radius.md,
+            marginBottom: spacing.lg,
+          }}
         >
-          <Text style={[typography.body, { color: colors.text }]}>{session?.username}</Text>
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={spacing.sm}
-            onPress={() => void setSession(null)}
-          >
-            <Text style={[typography.body, { color: colors.negative }]}>
-              {t('settings.signOut')}
-            </Text>
-          </Pressable>
+          <View style={[styles.row, { padding: spacing.md }]}>
+            <Text style={[typography.body, { color: colors.text }]}>{session?.username}</Text>
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={spacing.sm}
+              onPress={() => void signOut()}
+            >
+              <Text style={[typography.body, { color: colors.negative }]}>
+                {t('settings.signOut')}
+              </Text>
+            </Pressable>
+          </View>
+          <Link href="/account" asChild>
+            <Pressable
+              accessibilityRole="button"
+              style={StyleSheet.flatten([
+                styles.row,
+                {
+                  padding: spacing.md,
+                  borderTopWidth: StyleSheet.hairlineWidth,
+                  borderColor: colors.border,
+                },
+              ])}
+            >
+              <Text style={[typography.body, { color: colors.text }]}>{t('settings.manage')}</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+            </Pressable>
+          </Link>
         </View>
         <Text
           accessibilityRole="header"

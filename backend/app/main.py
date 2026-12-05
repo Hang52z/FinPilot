@@ -1,9 +1,11 @@
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.account.router import account
 from app.agent.router import agent
 from app.alerts.router import alerts
-from app.auth.router import LoginGuard, auth, require_user
+from app.auth.router import auth, limit_rate, require_user
+from app.auth.service import Guards
 from app.core import health
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
@@ -34,16 +36,18 @@ def create_app() -> FastAPI:
             CORSMiddleware,
             allow_origins=settings.cors_origins,
             allow_origin_regex=local,
+            allow_credentials=True,  # the web app's refresh cookie (see auth/router.py)
             allow_methods=["*"],
             allow_headers=["*"],
         )
     install_error_handlers(app)
-    app.state.login_guard = LoginGuard()
+    app.state.guards = Guards(settings.rate_limit_per_minute)
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(auth, prefix=API_PREFIX)
-    # Everything else needs a signed-in user.
-    signed_in = [Depends(require_user)]
+    # Everything else needs a signed-in user, within their request limit.
+    signed_in = [Depends(require_user), Depends(limit_rate)]
     routers = (
+        account,
         market,
         watchlist,
         fundamentals,

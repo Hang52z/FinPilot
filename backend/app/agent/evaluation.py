@@ -18,10 +18,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from app.agent.router import Deps, get_limits, get_llm
 from app.agent.schemas import ChatIn
+from app.auth.models import User
 from app.core.db import get_engine
 from app.fundamentals.router import get_filings_provider
 from app.market.router import get_provider
@@ -55,7 +57,15 @@ def main() -> int:
     if llm is None:
         print("LLM_BASE_URL and LLM_MODEL are not set.")
         return 2
-    deps = Deps(llm, get_limits(), utcnow, next(get_provider()), next(get_filings_provider()))
+    with sessionmaker(bind=get_engine())() as db:
+        user_id = db.scalar(select(User.id).order_by(User.id).limit(1))
+    if user_id is None:
+        print("No account yet: add one with `make user`.")
+        return 2
+    # Questions about the portfolio use the first account's; the conversations are deleted after.
+    deps = Deps(
+        llm, get_limits(), utcnow, next(get_provider()), next(get_filings_provider()), user_id
+    )
     cases = json.loads(CASES.read_text())
     failed = 0
     print(f"Model: {llm.model}\n")

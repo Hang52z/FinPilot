@@ -20,8 +20,17 @@ check-backend: ## Lint, types, migrations and tests for the backend
 check-mobile: ## Lint, types, tests and web build for the app
 	$(TEST) --profile mobile run --rm mobile
 
-password: ## Print AUTH_* lines for .env (asks for a username and password)
-	docker compose run --rm --no-deps backend python -m app.auth.password
+user: ## Add an account, or set a new password for one (works while sign-up is closed)
+	docker compose run --rm backend python -m app.auth.cli user
+
+secret: ## Print an AUTH_SECRET line for .env
+	docker compose run --rm --no-deps backend python -m app.auth.cli secret
+
+backup: ## Back up the database to backups/ (keep the files private)
+	sh scripts/backup.sh
+
+restore-check: ## Restore the newest backup into a scratch database and compare it with the live one
+	sh scripts/restore-check.sh
 
 eval: ## Ask the research assistant the evaluation questions (needs LLM_* and data providers)
 	docker compose run --rm backend python -m app.agent.evaluation

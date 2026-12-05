@@ -898,6 +898,8 @@ list_alerts
 
 ### BYOK Data Provider Support
 
+> 移至 Phase 11（见 `docs/decisions/0012-accounts-and-security.md`）。
+
 - 用户配置自己的金融数据 API Key。
 - API Key 加密保存。
 - 后端不得向日志输出 API Key。

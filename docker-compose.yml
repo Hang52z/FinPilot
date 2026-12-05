@@ -29,9 +29,12 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-[]}
       TIINGO_API_KEY: ${TIINGO_API_KEY:-}
       SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      REGISTRATION_OPEN: ${REGISTRATION_OPEN:-false}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-300}
+      # Read once by migration 0009 to give existing single-account data its owner.
       AUTH_USERNAME: ${AUTH_USERNAME:-}
       AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:-}
-      AUTH_SECRET: ${AUTH_SECRET:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}

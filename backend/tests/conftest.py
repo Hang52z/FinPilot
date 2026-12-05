@@ -9,7 +9,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth.models import User
 from app.auth.router import require_user
+from app.auth.service import CurrentUser
+from app.core.clock import get_clock
 from app.core.db import get_engine
 from app.fundamentals.provider import CompanyRef, Fact, Filing
 from app.fundamentals.router import get_filings_provider
@@ -17,7 +20,7 @@ from app.fundamentals.sec import parse_facts, parse_filings
 from app.main import create_app
 from app.market import service as market_service
 from app.market.provider import DailyBar, ProviderUnavailable, SearchResult, SecurityInfo
-from app.market.router import get_clock, get_provider
+from app.market.router import get_provider
 
 # Wednesday 2026-11-25 20:00 New York: after the 18:00 data-ready time.
 NOW = datetime(2026, 11, 26, 1, 0, tzinfo=UTC)
@@ -35,7 +38,8 @@ def db() -> Iterator[Session]:
     with engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE securities, market_prices, watchlists, provider_usage,"
+                "TRUNCATE users, auth_sessions, audit_events,"
+                " securities, market_prices, watchlists, provider_usage,"
                 " companies, filings, financial_facts, forecasts, forecast_evaluations, backtests,"
                 " portfolios, transactions, fx_rates, conversations, chat_messages, alerts,"
                 " reports, notifications, notification_settings, push_devices RESTART IDENTITY"
@@ -176,15 +180,39 @@ def clock() -> list[datetime]:
     return [NOW]
 
 
+def add_user(db: Session, username: str) -> CurrentUser:
+    """A user row (no password needed: API tests sign in through `signed_in`)."""
+    user = User(username=username, password_hash="-", created_at=NOW, password_changed_at=NOW)
+    db.add(user)
+    db.commit()
+    return CurrentUser(user.id, username, session_id=0)
+
+
+@pytest.fixture
+def user(db: Session) -> CurrentUser:
+    return add_user(db, "tester")
+
+
+@pytest.fixture
+def signed_in(user: CurrentUser) -> list[CurrentUser]:
+    """Who the `api` client acts as: tests switch users with `signed_in[0] = other`."""
+    return [user]
+
+
 @pytest.fixture
 def api(
-    db: Session, provider: FakeProvider, sec: FakeFilingsProvider, clock: list[datetime]
+    db: Session,
+    provider: FakeProvider,
+    sec: FakeFilingsProvider,
+    clock: list[datetime],
+    signed_in: list[CurrentUser],
 ) -> Iterator[TestClient]:
     app = create_app()
     app.dependency_overrides[get_provider] = lambda: provider
     app.dependency_overrides[get_filings_provider] = lambda: sec
     now: Callable[[], datetime] = lambda: clock[0]  # noqa: E731
     app.dependency_overrides[get_clock] = lambda: now
-    app.dependency_overrides[require_user] = lambda: "tester"  # login is tested in test_auth.py
+    # Signing in is tested in test_auth.py.
+    app.dependency_overrides[require_user] = lambda: signed_in[0]
     with TestClient(app) as c:
         yield c

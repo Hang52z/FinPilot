@@ -1,7 +1,16 @@
 from datetime import datetime, time
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, String, Time, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Time,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,10 +27,12 @@ class Notification(Base):
         CheckConstraint(
             "category IN ('report', 'price', 'risk', 'earnings')", name="ck_notifications_category"
         ),
+        UniqueConstraint("user_id", "dedupe_key"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    dedupe_key: Mapped[str] = mapped_column(String(120), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    dedupe_key: Mapped[str] = mapped_column(String(120))
     category: Mapped[str] = mapped_column(String(10))
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
     url: Mapped[str] = mapped_column(String(200))  # app route the notification opens
@@ -33,11 +44,12 @@ class Notification(Base):
 
 
 class NotificationSettings(Base):
-    """The single user's choices. The daily report arrives at `daily_time` in `timezone`."""
+    """A user's choices. The daily report arrives at `daily_time` in `timezone`."""
 
     __tablename__ = "notification_settings"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
     timezone: Mapped[str] = mapped_column(String(60), default="Australia/Melbourne")
     daily_time: Mapped[time] = mapped_column(Time, default=time(10, 30))
     language: Mapped[str] = mapped_column(String(2), default="en")
@@ -48,11 +60,13 @@ class NotificationSettings(Base):
 
 
 class PushDevice(Base):
-    """An Expo push token registered by the app on a phone."""
+    """An Expo push token registered by the app on a phone; it belongs to the user signed in there
+    last."""
 
     __tablename__ = "push_devices"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     token: Mapped[str] = mapped_column(String(200), unique=True)
     platform: Mapped[str] = mapped_column(String(10))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

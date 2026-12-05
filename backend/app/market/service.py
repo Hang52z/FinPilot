@@ -265,11 +265,12 @@ class MarketService:
 
     # Watchlist -------------------------------------------------------------------------
 
-    def watchlist(self) -> WatchlistOut:
+    def watchlist(self, user_id: int) -> WatchlistOut:
         securities = list(
             self._db.scalars(
                 select(Security)
                 .join(WatchlistItem, WatchlistItem.security_id == Security.id)
+                .where(WatchlistItem.user_id == user_id)
                 .order_by(WatchlistItem.created_at, WatchlistItem.id)
             )
         )
@@ -289,14 +290,16 @@ class MarketService:
         synced = [s.prices_synced_at for s in securities if s.prices_synced_at]
         return WatchlistOut(items=items, source=self._source, fetched_at=max(synced, default=None))
 
-    def add_to_watchlist(self, raw_symbol: str) -> tuple[WatchlistItemOut, bool]:
+    def add_to_watchlist(self, user_id: int, raw_symbol: str) -> tuple[WatchlistItemOut, bool]:
         """Returns the item and whether it was newly added."""
         security = self.get_or_create_security(raw_symbol)
         exists = self._db.scalar(
-            select(WatchlistItem).where(WatchlistItem.security_id == security.id)
+            select(WatchlistItem).where(
+                WatchlistItem.user_id == user_id, WatchlistItem.security_id == security.id
+            )
         )
         if exists is None:
-            self._db.add(WatchlistItem(security_id=security.id))
+            self._db.add(WatchlistItem(user_id=user_id, security_id=security.id))
             self._db.commit()
         try:
             self.ensure_fresh(security)
@@ -309,13 +312,15 @@ class MarketService:
         )
         return item, exists is None
 
-    def remove_from_watchlist(self, raw_symbol: str) -> None:
+    def remove_from_watchlist(self, user_id: int, raw_symbol: str) -> None:
         symbol = normalize_symbol(raw_symbol)
         security = self._find(symbol)
         removed = 0
         if security is not None:
             result = self._db.execute(
-                delete(WatchlistItem).where(WatchlistItem.security_id == security.id)
+                delete(WatchlistItem).where(
+                    WatchlistItem.user_id == user_id, WatchlistItem.security_id == security.id
+                )
             )
             removed = result.rowcount  # type: ignore[attr-defined]
             self._db.commit()

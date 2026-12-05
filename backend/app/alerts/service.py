@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import status
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.alerts import rules
@@ -57,23 +57,30 @@ def _s(value: Decimal | None) -> str | None:
 
 
 class AlertService:
-    def __init__(self, db: Session, market: MarketService, now: Callable[[], datetime]) -> None:
+    def __init__(
+        self, db: Session, market: MarketService, now: Callable[[], datetime], user_id: int
+    ) -> None:
         self.db = db
         self.market = market
         self.now = now
+        self.user_id = user_id
+
+    def _mine(self) -> Select[Alert]:
+        return select(Alert).where(Alert.user_id == self.user_id)
 
     def alerts(self) -> AlertsOut:
-        rows = self.db.scalars(select(Alert).order_by(Alert.id))
+        rows = self.db.scalars(self._mine().order_by(Alert.id))
         return AlertsOut(alerts=[_out(a) for a in rows])
 
     def _get(self, alert_id: int) -> Alert:
         alert = self.db.get(Alert, alert_id)
-        if alert is None:
+        if alert is None or alert.user_id != self.user_id:
             raise AlertNotFound()
         return alert
 
     def create(self, data: AlertIn) -> AlertOut:
-        if (self.db.scalar(select(func.count()).select_from(Alert)) or 0) >= MAX_ALERTS:
+        count = select(func.count()).select_from(Alert).where(Alert.user_id == self.user_id)
+        if (self.db.scalar(count) or 0) >= MAX_ALERTS:
             raise TooManyAlerts()
         symbol = None
         if data.symbol is not None:
@@ -82,6 +89,7 @@ class AlertService:
         # Earnings alerts start from today: earlier filings never fire.
         state = {"seen": now.date().isoformat()} if data.kind == "earnings" else {}
         alert = Alert(
+            user_id=self.user_id,
             kind=data.kind,
             symbol=symbol,
             threshold=data.threshold,
@@ -115,7 +123,11 @@ class AlertService:
         self.db.commit()
 
     def symbols(self) -> set[str]:
-        rows = self.db.scalars(select(Alert.symbol).where(Alert.enabled, Alert.symbol.is_not(None)))
+        rows = self.db.scalars(
+            select(Alert.symbol).where(
+                Alert.user_id == self.user_id, Alert.enabled, Alert.symbol.is_not(None)
+            )
+        )
         return {s for s in rows if s is not None}
 
     def evaluate(
@@ -127,7 +139,7 @@ class AlertService:
     ) -> list[int]:
         """Check every enabled alert whose data is current for `day`; returns new notifications."""
         created: list[int] = []
-        for alert in self.db.scalars(select(Alert).where(Alert.enabled).order_by(Alert.id)):
+        for alert in self.db.scalars(self._mine().where(Alert.enabled).order_by(Alert.id)):
             obs = portfolio if alert.kind == "concentration" else stocks.get(alert.symbol or "")
             if obs is None:
                 continue  # stale or missing data never fires an alert

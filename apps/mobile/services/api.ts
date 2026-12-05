@@ -1,8 +1,17 @@
 import { fetch as streamingFetch } from 'expo/fetch';
+import { Platform } from 'react-native';
 
-import { getSession, setSession } from './session';
+import {
+  endSession,
+  getAccessToken,
+  getRefreshToken,
+  getSession,
+  startSession,
+  type Issued,
+} from './session';
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000';
+const API = `${BASE_URL}/api/v1`;
 
 /** A failed request. `code` is the backend's machine code (`{"error": "<code>"}`), or `network`. */
 export class ApiError extends Error {
@@ -14,7 +23,7 @@ export class ApiError extends Error {
   }
 }
 
-function headers(token: string | undefined, accept: string, json: boolean) {
+function headers(token: string | null, accept: string, json: boolean) {
   return {
     Accept: accept,
     ...(json ? { 'Content-Type': 'application/json' } : {}),
@@ -22,27 +31,91 @@ function headers(token: string | undefined, accept: string, json: boolean) {
   };
 }
 
-function failure(status: number, data: unknown, token: string | undefined): ApiError {
+function failure(status: number, data: unknown): ApiError {
   const code = data && typeof data === 'object' && 'error' in data ? String(data.error) : 'unknown';
-  // An expired or revoked token: sign out, which shows the sign-in screen.
-  if (code === 'unauthorized' && token) void setSession(null);
   return new ApiError(status, code);
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const token = getSession()?.token;
+/** `web` sessions keep their refresh token in a cookie; `app` sessions in the keychain. */
+export const CLIENT = Platform.OS === 'web' ? 'web' : 'app';
+
+/** Requests to /auth carry the refresh cookie on the web (in development the API is another port). */
+const withCookie = { credentials: 'include' } as const;
+
+let renewing: Promise<boolean> | null = null;
+
+/**
+ * Get a new access token with the refresh token. True when renewed; false (and signed out) when
+ * the server refused it. A network failure keeps the session: the next request tries again.
+ * Concurrent callers share one refresh, so a rotated refresh token is never sent twice.
+ */
+export function renewSession(): Promise<boolean> {
+  renewing ??= (async () => {
+    try {
+      const refresh = await getRefreshToken();
+      let response: Response;
+      try {
+        response = await fetch(`${API}/auth/refresh`, {
+          method: 'POST',
+          headers: headers(null, 'application/json', true),
+          body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
+          ...withCookie,
+        });
+      } catch {
+        throw new ApiError(0, 'network');
+      }
+      if (response.status === 401) {
+        await endSession();
+        return false;
+      }
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) throw failure(response.status, data);
+      await startSession(data as Issued);
+      return true;
+    } finally {
+      renewing = null;
+    }
+  })();
+  return renewing;
+}
+
+/**
+ * Send with the access token, getting one first when there is none. A `401 unauthorized` renews
+ * the token once and repeats the request; when the session cannot be renewed it ends, which shows
+ * the sign-in screen.
+ */
+async function authorized(send: (token: string | null) => Promise<Response>): Promise<Response> {
+  const signedIn = Boolean(getSession());
+  if (signedIn && !getAccessToken() && !(await renewSession()))
+    throw new ApiError(401, 'unauthorized');
   let response: Response;
   try {
-    response = await fetch(`${BASE_URL}/api/v1${path}`, {
-      method,
-      headers: headers(token, 'application/json', body !== undefined),
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    response = await send(getAccessToken());
   } catch {
     throw new ApiError(0, 'network');
   }
+  if (response.status !== 401 || !signedIn) return response;
+  const error = failure(401, await response.json().catch(() => null));
+  if (error.code !== 'unauthorized') throw error; // e.g. a wrong current password
+  if (!(await renewSession())) throw error;
+  try {
+    return await send(getAccessToken());
+  } catch {
+    throw new ApiError(0, 'network');
+  }
+}
+
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await authorized((token) =>
+    fetch(`${API}${path}`, {
+      method,
+      headers: headers(token, 'application/json', body !== undefined),
+      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(path.startsWith('/auth/') ? withCookie : {}),
+    }),
+  );
   const data: unknown = response.status === 204 ? null : await response.json().catch(() => null);
-  if (!response.ok) throw failure(response.status, data, token);
+  if (!response.ok) throw failure(response.status, data);
   return data as T;
 }
 
@@ -75,16 +148,17 @@ export async function apiStream(
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const token = getSession()?.token;
   try {
-    const response = await streamingFetch(`${BASE_URL}/api/v1${path}`, {
-      method: 'POST',
-      headers: headers(token, 'text/event-stream', true),
-      body: JSON.stringify(body),
-      signal,
-    });
-    if (!response.ok)
-      throw failure(response.status, await response.json().catch(() => null), token);
+    const response = await authorized(
+      (token) =>
+        streamingFetch(`${API}${path}`, {
+          method: 'POST',
+          headers: headers(token, 'text/event-stream', true),
+          body: JSON.stringify(body),
+          signal,
+        }) as unknown as Promise<Response>,
+    );
+    if (!response.ok) throw failure(response.status, await response.json().catch(() => null));
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     let buffer = '';

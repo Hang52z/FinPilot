@@ -2,22 +2,25 @@
 
     python -m app.worker        # the `worker` service in docker-compose.yml
 
-Every minute: build the report of the latest NYSE session whose closing data is ready (once; failed
-attempts are retried), then deliver the latest report at the user's daily time. Every step is
-idempotent, so a restart or a second run never sends anything twice.
+Every minute, for each user: build their report of the latest NYSE session whose closing data is
+ready (once; failed attempts are retried), then deliver their latest report at their daily time.
+Every step is idempotent, so a restart or a second run never sends anything twice.
 """
 
 import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.agent.llm import LLMProvider
 from app.agent.router import get_llm
 from app.alerts.service import AlertService
+from app.auth.models import User
+from app.core.clock import utcnow
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.forecast.backtest import BacktestService
@@ -48,31 +51,42 @@ class Deps:
     max_tokens: int = 1024
 
 
-def services(db: Session, deps: Deps, now: Callable[[], datetime]) -> Services:
+def services(db: Session, deps: Deps, now: Callable[[], datetime], user_id: int) -> Services:
     market = MarketService(db, deps.market, now)
     return Services(
         market=market,
         fundamentals=FundamentalsService(db, deps.filings, now),
         forecast=ForecastService(db, now),
         backtests=BacktestService(db, now),
-        portfolio=PortfolioService(db, market, now),
-        alerts=AlertService(db, market, now),
-        notifications=NotificationService(db, now, deps.push),
+        portfolio=PortfolioService(db, market, now, user_id),
+        alerts=AlertService(db, market, now, user_id),
+        notifications=NotificationService(db, now, deps.push, user_id),
     )
 
 
-def run_once(db: Session, deps: Deps, now: Callable[[], datetime]) -> None:
-    sv = services(db, deps, now)
-    reports = ReportService(db, now, deps.llm, deps.max_tokens)
+def run_user(db: Session, deps: Deps, now: Callable[[], datetime], user_id: int) -> None:
+    sv = services(db, deps, now, user_id)
+    reports = ReportService(db, now, user_id, deps.llm, deps.max_tokens)
     language = sv.notifications.preferences().language
     report = reports.run(latest_session(now()), sv, language)
     if report is not None:
-        log.info("report %s: %s %s", report.market_date, report.status, report.error or "")
+        log.info(
+            "report %s user %s: %s %s",
+            report.market_date,
+            user_id,
+            report.status,
+            report.error or "",
+        )
     reports.deliver(sv.notifications)
 
 
-def utcnow() -> datetime:
-    return datetime.now(UTC)
+def run_once(db: Session, deps: Deps, now: Callable[[], datetime]) -> None:
+    for user_id in list(db.scalars(select(User.id).order_by(User.id))):
+        try:
+            run_user(db, deps, now, user_id)
+        except Exception:  # one user's failure does not stop the others
+            db.rollback()
+            log.exception("worker run failed for user %s", user_id)
 
 
 def main() -> None:

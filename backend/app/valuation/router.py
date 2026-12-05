@@ -5,10 +5,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.core.clock import get_clock
 from app.core.db import get_db
 from app.fundamentals.router import get_service as get_fundamentals_service
 from app.fundamentals.service import FundamentalsService
-from app.market.router import get_clock
 from app.market.router import get_service as get_market_service
 from app.market.service import MarketService
 from app.valuation.schemas import AssumptionsIn, PeersOut, ValuationOut

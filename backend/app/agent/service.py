@@ -16,7 +16,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import status
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, and_, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -109,17 +109,21 @@ class AgentService:
         now: Callable[[], datetime],
         llm: LLMProvider | None,
         limits: Limits,
+        user_id: int,
     ) -> None:
         self.db = db
         self.now = now
         self.llm = llm
         self.limits = limits
+        self.user_id = user_id
 
     # Conversations ----------------------------------------------------------------------------
 
     def conversations(self) -> ConversationsOut:
         rows = self.db.scalars(
-            select(Conversation).order_by(Conversation.updated_at.desc(), Conversation.id.desc())
+            select(Conversation)
+            .where(Conversation.user_id == self.user_id)
+            .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
         )
         return ConversationsOut(
             conversations=[
@@ -130,7 +134,7 @@ class AgentService:
 
     def _conversation(self, conversation_id: int) -> Conversation:
         conversation = self.db.get(Conversation, conversation_id)
-        if conversation is None:
+        if conversation is None or conversation.user_id != self.user_id:
             raise ConversationNotFound()
         return conversation
 
@@ -152,6 +156,10 @@ class AgentService:
         self.db.delete(self._conversation(conversation_id))
         self.db.commit()
 
+    def _my_answers(self) -> ColumnElement[bool]:
+        mine = select(Conversation.id).where(Conversation.user_id == self.user_id)
+        return and_(ChatMessage.role == "assistant", ChatMessage.conversation_id.in_(mine))
+
     def usage(self) -> UsageOut:
         def period(since: datetime | None) -> UsagePeriodOut:
             q = select(
@@ -159,7 +167,7 @@ class AgentService:
                 func.coalesce(func.sum(ChatMessage.input_tokens), 0),
                 func.coalesce(func.sum(ChatMessage.output_tokens), 0),
                 func.coalesce(func.sum(ChatMessage.cost), 0),
-            ).where(ChatMessage.role == "assistant")
+            ).where(self._my_answers())
             if since is not None:
                 q = q.where(ChatMessage.created_at >= since)
             answers, tin, tout, cost = self.db.execute(q).one()
@@ -189,7 +197,7 @@ class AgentService:
             used = self.db.scalar(
                 select(
                     func.coalesce(func.sum(ChatMessage.input_tokens + ChatMessage.output_tokens), 0)
-                ).where(ChatMessage.created_at >= self._month_start())
+                ).where(self._my_answers(), ChatMessage.created_at >= self._month_start())
             )
             if (used or 0) >= budget:
                 raise BudgetExceeded()
@@ -202,7 +210,9 @@ class AgentService:
         now = self.now()
         if data.conversation_id is None:
             title = " ".join(data.message.split())[:TITLE_LENGTH]
-            conversation = Conversation(title=title, created_at=now, updated_at=now)
+            conversation = Conversation(
+                user_id=self.user_id, title=title, created_at=now, updated_at=now
+            )
             self.db.add(conversation)
             self.db.flush()
         else:

@@ -8,11 +8,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.router import require_user
+from app.auth.service import CurrentUser
+from app.core.clock import get_clock
 from app.fundamentals.models import CompanyFiling, FinancialFact
 from app.fundamentals.provider import CompanyRef, Filing
 from app.fundamentals.router import get_filings_provider
 from app.main import create_app
-from app.market.router import get_clock
 from tests.conftest import NOW, NVDA_CIK, FakeFilingsProvider, FakeProvider, bar, weekdays
 
 URL = "/api/v1/fundamentals/NVDA"
@@ -223,9 +224,9 @@ def test_invalid_symbol(api: TestClient) -> None:
     assert (response.status_code, response.json()) == (422, {"error": "invalid_symbol"})
 
 
-def test_not_configured_without_user_agent(db: Session) -> None:
+def test_not_configured_without_user_agent(user: CurrentUser) -> None:
     app = create_app()
-    app.dependency_overrides[require_user] = lambda: "tester"
+    app.dependency_overrides[require_user] = lambda: user
     app.dependency_overrides[get_filings_provider] = lambda: None
     with TestClient(app) as client:
         response = client.get(URL)
@@ -252,9 +253,11 @@ def test_filings_timeline_newest_first(api: TestClient) -> None:
     assert body["source"] == "sec"
 
 
-def test_concurrent_first_requests_sync_once(db: Session, sec: FakeFilingsProvider) -> None:
+def test_concurrent_first_requests_sync_once(
+    db: Session, sec: FakeFilingsProvider, user: CurrentUser
+) -> None:
     app = create_app()
-    app.dependency_overrides[require_user] = lambda: "tester"
+    app.dependency_overrides[require_user] = lambda: user
     app.dependency_overrides[get_filings_provider] = lambda: sec
     app.dependency_overrides[get_clock] = lambda: lambda: NOW
     with TestClient(app) as client, ThreadPoolExecutor(max_workers=4) as pool:

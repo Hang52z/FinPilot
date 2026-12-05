@@ -7,6 +7,7 @@ import httpx
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.clock import get_clock
 from app.core.config import get_settings
 from app.core.db import get_db, get_engine
 from app.fundamentals.provider import FilingsProvider
@@ -14,7 +15,6 @@ from app.fundamentals.schemas import FilingsOut, FundamentalsOut, PeriodParam
 from app.fundamentals.sec import SecProvider
 from app.fundamentals.service import FundamentalsService
 from app.market.quota import ProviderLimits, UsageGuard
-from app.market.router import get_clock
 
 
 @lru_cache

@@ -5,8 +5,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.auth.router import User
+from app.core.clock import get_clock
 from app.core.db import get_db
-from app.market.router import get_clock
 from app.reports.schemas import ReportOut, ReportsOut
 from app.reports.service import ReportService
 
@@ -14,8 +15,9 @@ from app.reports.service import ReportService
 def get_service(
     db: Annotated[Session, Depends(get_db)],
     clock: Annotated[Callable[[], datetime], Depends(get_clock)],
+    user: User,
 ) -> ReportService:
-    return ReportService(db, clock)
+    return ReportService(db, clock, user.id)
 
 
 Service = Annotated[ReportService, Depends(get_service)]

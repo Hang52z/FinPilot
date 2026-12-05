@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.agent.router import Deps
 from app.agent.service import Limits
 from app.agent.tools import Services, call
+from app.auth.service import CurrentUser
 from tests.conftest import NOW, FakeFilingsProvider, FakeProvider
 from tests.test_forecast_api import store_prices
 
@@ -19,10 +20,14 @@ def now() -> datetime:
 
 @pytest.fixture
 def services(
-    api: TestClient, db: Session, provider: FakeProvider, sec: FakeFilingsProvider
+    api: TestClient,
+    db: Session,
+    provider: FakeProvider,
+    sec: FakeFilingsProvider,
+    user: CurrentUser,
 ) -> Services:
     store_prices(api, provider)
-    return Deps(None, Limits(), now, provider, sec).services(db)
+    return Deps(None, Limits(), now, provider, sec, user.id).services(db)
 
 
 def test_market_tools(services: Services) -> None:

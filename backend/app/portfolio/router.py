@@ -5,8 +5,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Response, status
 from sqlalchemy.orm import Session
 
+from app.auth.router import User
+from app.core.clock import get_clock
 from app.core.db import get_db
-from app.market.router import get_clock
 from app.market.router import get_service as get_market_service
 from app.market.service import MarketService
 from app.portfolio.schemas import (
@@ -28,8 +29,9 @@ def get_service(
     db: Annotated[Session, Depends(get_db)],
     market: Annotated[MarketService, Depends(get_market_service)],
     clock: Annotated[Callable[[], datetime], Depends(get_clock)],
+    user: User,
 ) -> PortfolioService:
-    return PortfolioService(db, market, clock)
+    return PortfolioService(db, market, clock, user.id)
 
 
 Service = Annotated[PortfolioService, Depends(get_service)]

@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Phase 9 — Authentication, Privacy & Security
+
+- Accounts in the database (`users`): sign-up (`POST /api/v1/auth/register`, closed until
+  `REGISTRATION_OPEN=true`), sign-in, sign-out, password change (signs other devices out), and
+  `make user` to add an account or reset a password on the server.
+- Sessions: 15-minute access tokens checked against their session on every request, and refresh
+  tokens that rotate on each use; reusing a replaced refresh token ends the session. The phone app
+  keeps its refresh token in the device keychain (expo-secure-store), the web app in an HttpOnly,
+  Secure, SameSite=Strict cookie; access tokens stay in memory.
+- Every personal table has an owner: watchlist, portfolio, conversations, alerts, notifications,
+  notification settings, push devices and reports are per user; the daily job runs for each user.
+  Market data, filings and forecasts stay shared. Isolation is tested for every resource.
+- Limits: 300 requests a minute per user (`rate_limited`), 5 wrong passwords per username in 15
+  minutes, 10 sign-ups an hour; the AI token budget is per user.
+- Audit log (`audit_events`) of sign-ins, failures, sign-outs, password changes, refresh token reuse,
+  exports and deletions, without names, passwords or tokens.
+- Account page in the app: change password, export all data as JSON (`GET /api/v1/account/export`),
+  delete the account with all its data (`DELETE /api/v1/account`).
+- `make backup` and `make restore-check` (restores into a scratch database and compares every
+  table); production refuses to start with an `AUTH_SECRET` shorter than 32 characters.
+- Migration `0009` adds `users`, `auth_sessions`, `audit_events` and `user_id` columns, and gives
+  existing data to the account in `AUTH_USERNAME`/`AUTH_PASSWORD_HASH` (same password).
+- Breaking: `make password` is replaced by `make secret` and `make user`; sign-in returns
+  `access_token`/`refresh_token` instead of `token`, so every device signs in once again.
+
 ### Phase 8 — Automated Reports & Notifications
 
 - A background worker (`worker` service) runs the daily job after each NYSE session's close data is

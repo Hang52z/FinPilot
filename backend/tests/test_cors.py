@@ -18,6 +18,7 @@ def allowed(origin: str) -> str | None:
 def env(monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
     def set_env(name: str, origins: str = "[]") -> None:
         monkeypatch.setenv("ENV", name)
+        monkeypatch.setenv("AUTH_SECRET", "s" * 32)  # production requires a strong secret
         monkeypatch.setenv("CORS_ORIGINS", origins)
         get_settings.cache_clear()
 

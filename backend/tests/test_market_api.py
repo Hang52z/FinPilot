@@ -1,9 +1,9 @@
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
 
 from app.auth.router import require_user
+from app.auth.service import CurrentUser
 from app.main import create_app
 from app.market.provider import SearchResult
 from app.market.router import get_provider
@@ -183,9 +183,9 @@ def test_provider_down_with_no_data(api: TestClient, provider: FakeProvider) -> 
     assert (response.status_code, response.json()) == (503, {"error": "provider_unavailable"})
 
 
-def test_provider_not_configured(db: Session) -> None:
+def test_provider_not_configured(user: CurrentUser) -> None:
     app = create_app()
-    app.dependency_overrides[require_user] = lambda: "tester"
+    app.dependency_overrides[require_user] = lambda: user
     app.dependency_overrides[get_provider] = lambda: None
     response = TestClient(app).get("/api/v1/market/stocks/NVDA")
     assert (response.status_code, response.json()) == (503, {"error": "provider_not_configured"})
