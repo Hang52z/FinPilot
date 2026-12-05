@@ -69,6 +69,15 @@ export default function RootLayout() {
               name="conversations"
               options={{ title: t('agent.history'), presentation: 'modal' }}
             />
+            <Stack.Screen
+              name="notifications"
+              options={{ title: t('notifications.title'), presentation: 'modal' }}
+            />
+            <Stack.Screen
+              name="alerts"
+              options={{ title: t('alerts.title'), presentation: 'modal' }}
+            />
+            <Stack.Screen name="report/[date]" options={{ headerShadowVisible: false }} />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="login" options={{ headerShown: false }} />

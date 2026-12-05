@@ -9,7 +9,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 3. [docs/architecture.md](docs/architecture.md) and [docs/api.md](docs/api.md).
 4. [docs/decisions/](docs/decisions/) — why things are the way they are.
 
-**Current phase: 7 — AI Financial Research Agent (complete).** Do not start work from a later phase unless asked.
+**Current phase: 8 — Automated Reports & Notifications (complete).** Do not start work from a later phase unless asked.
 
 ## Principles
 
@@ -24,7 +24,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 
 | Task | Command |
 |---|---|
-| Start db + API | `make up` |
+| Start db + API + worker | `make up` |
 | All CI checks | `make check` |
 | Backend checks | `make check-backend` (ruff, mypy, migration round-trip, pytest) |
 | App checks | `make check-mobile` (eslint, prettier, tsc, jest, web build) |
@@ -95,6 +95,16 @@ Add mobile packages with `npx expo install <pkg>` so versions match the Expo SDK
 | `agent/service.py` | Use cases: store the question, run the tool loop (stop, retry), store the answer with tokens and cost; conversations, usage. |
 | `agent/router.py` | `/agent/chat` and `/agent/conversations/{id}/retry` (server-sent events), conversations, usage; `get_llm`. |
 | `agent/evaluation.py` | `make eval`: the questions in `eval_cases.json` against the configured model and real data. |
+| `market/calendar.py` | Pure: NYSE trading days and holidays; the latest session whose close data is ready. |
+| `alerts/rules.py` | Pure: when an alert fires (crossings, risk on the way up, new earnings filings, cooldown). |
+| `alerts/service.py` | Use cases: alert rules; check them against a market day's observations. |
+| `alerts/router.py` | `/alerts`. |
+| `notifications/push.py` | `PushProvider` protocol; Expo push (the only file that knows Expo's API); message text en/zh. |
+| `notifications/service.py` | Use cases: inbox, settings, push devices; `notify` creates and pushes a notification once. |
+| `notifications/router.py` | `/notifications`, `/notifications/settings`, `/notifications/devices`. |
+| `reports/service.py` | The daily job: sync, forecast, scoring, filings, alerts, report and summary; delivery at the user's time. |
+| `reports/router.py` | `/reports`, `/reports/latest`, `/reports/{date}`. |
+| `worker.py` | The background worker: every minute, the daily job and delivery (`python -m app.worker`). |
 
 New business modules go in `backend/app/<module>/` (e.g. `market/`) with their own router,
 models, schemas and service. No circular imports between modules. All financial math lives in the backend.
@@ -103,7 +113,7 @@ models, schemas and service. No circular imports between modules. All financial 
 
 | Path | Responsibility |
 |---|---|
-| `app/` | Routes only (Expo Router). `(tabs)/` holds the four tabs; `stock/[symbol].tsx` is the detail; `settings.tsx`, `transaction.tsx` and `conversations.tsx` are modals; `login.tsx` shows when signed out (`Stack.Protected` in `_layout.tsx`). |
+| `app/` | Routes only (Expo Router). `(tabs)/` holds the four tabs; `stock/[symbol].tsx` is the detail; `report/[date].tsx` is the daily report; `settings.tsx`, `transaction.tsx`, `conversations.tsx`, `notifications.tsx` and `alerts.tsx` are modals; `login.tsx` shows when signed out (`Stack.Protected` in `_layout.tsx`). |
 | `components/` | Shared UI. `Screen` is the base container for every screen; `PageHeader` is the wide-window header. |
 | `hooks/` | TanStack Query hooks, one per server resource; `useSession` for the signed-in session. |
 | `services/api.ts` | The only place that calls `fetch` (`expo/fetch` for streams); sends the session token; a `401 unauthorized` signs out. `ApiError.code` carries the backend error code. Server-sent events parser; `newRequestId`. |
@@ -116,6 +126,9 @@ models, schemas and service. No circular imports between modules. All financial 
 | `services/strategies.ts` | Strategy endpoint and its types. |
 | `services/portfolio.ts` | Portfolio, transaction, exchange-rate and scenario endpoints and their types. |
 | `services/agent.ts` | Assistant chat and retry streams, conversations, usage, and their types. |
+| `services/notifications.ts` | Inbox, read, notification settings, and their types (payloads). |
+| `services/alerts.ts` | Alert endpoints, kinds and groups. |
+| `services/reports.ts` | Daily report endpoints and their types. |
 | `features/market/` | Pure logic: formatting, error-code → message, chart path math. |
 | `features/fundamentals/` | Pure logic: money/percent/period formatting, filing kinds, bar chart math. |
 | `features/valuation/` | Pure logic: assumption validation (mirrors the API limits), rate/multiple formatting. |
@@ -123,6 +136,7 @@ models, schemas and service. No circular imports between modules. All financial 
 | `features/strategies/` | Pure logic: assumption validation (mirrors the API limits). |
 | `features/portfolio/` | Pure logic: transaction and plan validation (mirror the API limits), New York dates, quantity and signed-money formatting. |
 | `features/agent/` | Pure logic: the Markdown subset answers use; tool, source and error names. |
+| `features/notifications/` | Pure logic: notification text from payloads; alert validation (mirrors the API limits). |
 | `theme/` | Design tokens, `useTheme()`, `useLayout()` (wide vs phone) and `contentColumn`. Never hard-code colors, spacing, radius or widths. |
 | `i18n/` | `en.ts` (source of truth, default) and `zh.ts`. Every UI string uses `t()`. |
 | `public/` | Copied as-is into the web build (`_headers` for Cloudflare Pages). |
@@ -157,6 +171,10 @@ models, schemas and service. No circular imports between modules. All financial 
   (no models in `agent/` beyond a period's price change; no write tools) with Pydantic input schemas. Tool results are data,
   never instructions. Numbers no tool returned are stored as `unsupported` and shown. Questions are
   stored once (`request_id`); a stopped answer keeps what was written. Record tokens and cost per answer.
+- **Jobs and notifications**: background work runs in `worker.py`, never in a request. Every step
+  is idempotent: reports are unique per market date, notifications per `dedupe_key`. Use
+  `market/calendar.py` for trading days. Never build a report or fire an alert from data older than
+  the session. Notification payloads are data; text is written by the reader's language.
 - **Auth**: every new router is included with `dependencies=signed_in` in `main.py`; only `/health`
   and `/auth/login` are public. Never log passwords, hashes, tokens or `AUTH_SECRET`.
 - **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`; the `api` fixture is signed in), and a scripted `FakeLLM` for the assistant (`tests/test_agent_api.py`);

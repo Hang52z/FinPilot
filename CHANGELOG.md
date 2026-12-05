@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Phase 8 — Automated Reports & Notifications
+
+- A background worker (`worker` service) runs the daily job after each NYSE session's close data is
+  ready (holidays and weekends skipped): price sync, 30-day forecasts, scoring of matured forecasts,
+  SEC filings, alerts, and a daily report with an optional model-written summary. Stale prices never
+  make a report or fire an alert; a failed report is retried and never delivered.
+- Alerts: price crossing above or below, daily move, volatility, drawdown, probability of a 10% fall,
+  portfolio concentration, and new earnings filings; cooldown and once-per-day delivery.
+- An inbox (`/api/v1/notifications`) with notification settings: daily report time and time zone
+  (default 10:30 Australia/Melbourne), language, and an on/off switch per category. Every
+  notification is created once and opens its stock, report or portfolio page.
+- Push delivery through Expo, ready for the phone app (`/api/v1/notifications/devices`).
+- App: the daily report on Home and on its own page; a bell in the header opens the inbox; alerts
+  are added, switched off and deleted in one place; notification settings in Settings.
+- Migration `0008` adds `reports`, `alerts`, `notifications`, `notification_settings` and
+  `push_devices`.
+
 ### Phase 7 — AI Financial Research Agent
 
 - A research assistant in the AI tab: free chat that answers with nine read-only tools over the

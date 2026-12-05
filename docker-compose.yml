@@ -23,7 +23,7 @@ services:
       context: ./backend
       target: dev
     image: finpilot-backend:dev
-    environment:
+    environment: &backend-environment
       ENV: ${ENV:-development}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-finpilot}:${POSTGRES_PASSWORD:-finpilot}@db:5432/${POSTGRES_DB:-finpilot}
       CORS_ORIGINS: ${CORS_ORIGINS:-[]}
@@ -38,6 +38,7 @@ services:
       LLM_INPUT_PRICE: ${LLM_INPUT_PRICE:-0}
       LLM_OUTPUT_PRICE: ${LLM_OUTPUT_PRICE:-0}
       LLM_MONTHLY_TOKEN_BUDGET: ${LLM_MONTHLY_TOKEN_BUDGET:-}
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
     # Reaches a model server on this computer (Ollama) as host.docker.internal on every OS.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -48,6 +49,20 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # The daily job (reports, alerts, notifications), independent of the app. Same code and settings.
+  worker:
+    image: finpilot-backend:dev
+    command: ["python", "-m", "app.worker"]
+    environment: *backend-environment
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./backend:/app
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
 
 volumes:
   db-data:

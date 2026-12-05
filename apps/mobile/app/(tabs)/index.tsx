@@ -8,6 +8,7 @@ import { Screen } from '@/components/Screen';
 import { ServerStatus } from '@/components/ServerStatus';
 import { errorKey, formatMarketDate, formatPrice, sourceName } from '@/features/market/format';
 import { useWatchlist } from '@/hooks/useMarket';
+import { useLatestReport } from '@/hooks/useReports';
 import type { WatchlistItem } from '@/services/market';
 import { useTheme } from '@/theme';
 
@@ -59,6 +60,7 @@ export default function HomeScreen() {
   return (
     <Screen>
       <ServerStatus />
+      <LatestReport />
       {/* A network failure is already reported once by ServerStatus. */}
       {watchlist.isError &&
       !watchlist.data &&
@@ -112,6 +114,38 @@ export default function HomeScreen() {
         />
       )}
     </Screen>
+  );
+}
+
+/** The latest daily report, one tap away; nothing until the first one exists. */
+function LatestReport() {
+  const { t, i18n } = useTranslation();
+  const { colors, spacing, radius, typography } = useTheme();
+  const report = useLatestReport().data;
+  if (!report) return null;
+  const firstLine = report.summary
+    ?.split(/\r?\n/)
+    .map((l) => l.replace(/^[\s#*•-]+/, '').replaceAll('**', ''))
+    .find(Boolean);
+  return (
+    <Link href={{ pathname: '/report/[date]', params: { date: report.market_date } }} asChild>
+      <Pressable
+        accessibilityRole="link"
+        style={StyleSheet.flatten([
+          { backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.md },
+          { gap: spacing.xs, marginBottom: spacing.sm },
+        ])}
+      >
+        <Text style={[typography.heading, { color: colors.text }]}>
+          {t('reports.latest', { date: formatMarketDate(report.market_date, i18n.language) })}
+        </Text>
+        {firstLine ? (
+          <Text numberOfLines={2} style={[typography.caption, { color: colors.textSecondary }]}>
+            {firstLine}
+          </Text>
+        ) : null}
+      </Pressable>
+    </Link>
   );
 }
 

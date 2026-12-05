@@ -54,7 +54,13 @@ class Settings(BaseSettings):
     # Tokens per calendar month (UTC); chat answers ai_budget_exceeded beyond it. None: no limit.
     llm_monthly_token_budget: int | None = None
 
+    # Push notifications through Expo's service. An access token is needed only when "enhanced
+    # push security" is on in the Expo project.
+    expo_push_url: str = "https://exp.host/--/api/v2/push/send"
+    expo_access_token: SecretStr | None = None
+
     @field_validator(
+        "expo_access_token",
         "tiingo_api_key",
         "sec_user_agent",
         "auth_username",
