@@ -37,6 +37,10 @@ Base path: `/api/v1`. JSON only. Interactive docs at `/docs` outside production.
 | `duplicate_request` | 409 | A question with this `request_id` was already received; nothing is stored again |
 | `conversation_not_found` | 404 | No conversation with this id |
 | `nothing_to_retry` | 409 | The conversation has no messages |
+| `alert_not_found` | 404 | No alert with this id |
+| `too_many_alerts` | 409 | 100 alerts already exist |
+| `invalid_threshold` | 422 | A threshold outside the alert kind's range |
+| `report_not_found` | 404 | No report for that market date (or no complete report yet) |
 
 When the provider fails but data is stored, endpoints return the stored data with `200`; its
 `date` / `as_of` / `fetched_at` show how old it is.
@@ -695,4 +699,106 @@ retries answer `429 ai_budget_exceeded` once the month's input and output tokens
 `make eval` asks the questions in `backend/app/agent/eval_cases.json` with the configured model and
 real data. A case passes when the answer completes, calls the expected tools, mentions what it must
 (for example that a forecast is not validated) and has no `unsupported` numbers.
+
+## Reports and alerts
+
+A background worker (`python -m app.worker`, the `worker` service) runs every minute. For the latest
+NYSE session whose closing data is ready (18:00 New York; weekends and exchange holidays are not
+sessions), once, for every stock in the watchlist, the portfolio and the alerts:
+
+1. sync daily prices; a stock whose last close is not that session's is *stale*;
+2. for current stocks: the 30-day GARCH forecast (a stored run when the data is unchanged), scoring of
+   matured forecasts, and SEC filings;
+3. check the enabled alerts against current data only;
+4. store the report, with a summary from the configured model (`LLM_*`) if there is one.
+
+When no stock has a current close, the report is stored as `failed` (`data_not_updated`) and tried
+again every 30 minutes, at most 6 times; it is never delivered. A complete report is delivered to the
+inbox at the user's `daily_time` on the day it was finished (at once when that time has passed).
+
+### `GET /reports`, `GET /reports/latest`, `GET /reports/{market_date}`
+
+`GET /reports` lists the latest 30 (`market_date`, `status`, `error`, `stocks`, `finished_at`).
+`/latest` is the latest complete report; `/{market_date}` (`YYYY-MM-DD`) any one:
+
+```json
+{
+  "market_date": "2026-11-25", "status": "complete", "error": null, "stocks": 1,
+  "finished_at": "2026-11-26T01:00:12Z",
+  "data": {
+    "market_date": "2026-11-25", "generated_at": "2026-11-26T01:00:10Z", "source": "tiingo",
+    "stocks": [{
+      "symbol": "NVDA", "name": "NVIDIA Corp", "currency": "USD", "close": "157.0000",
+      "date": "2026-11-25", "change_pct": "0.64", "fresh": true,
+      "forecast": {"horizon": 30, "model": "garch", "p5": "120.10", "p50": "158.20", "p95": "201.30",
+                   "probability_of_loss": "46.10", "downside_probability": "17.92", "validated": false},
+      "filings": [{"form": "8-K", "filed": "2026-11-23", "items": ["5.02"], "url": "https://..."}]
+    }],
+    "portfolio": null,
+    "alerts": [3]
+  },
+  "summary": "- NVDA closed at $157.00 …", "summary_error": null, "summary_unsupported": [],
+  "model": "gemma4:12b", "input_tokens": 812, "output_tokens": 95
+}
+```
+
+- A stale stock has `fresh: false` and no forecast or filings; one that could not be loaded has
+  `error` (a machine code). `forecast` is null with `forecast_error` when it cannot be computed.
+- `filings`: filed after the previous complete report (the last 7 days for the first one); null when
+  the company has no SEC registrant.
+- `portfolio`: totals, volatility and the largest holding, or null without transactions.
+- `alerts`: ids of the notifications this run created.
+- `summary_error`: `llm_not_configured` or `llm_unavailable`; the report is complete without it.
+  `summary_unsupported` are numbers in the summary that the data does not contain (see the assistant).
+  The summary's tokens are recorded here, not in `/agent/usage`.
+
+### Alerts
+
+| Request | Response |
+|---|---|
+| `GET /alerts` | `{"alerts": [<alert>]}`, oldest first |
+| `POST /alerts` `{"kind", "symbol", "threshold", "cooldown_days"}` | `201` with the alert |
+| `PATCH /alerts/{id}` `{"enabled"?, "threshold"?, "cooldown_days"?}` | The alert; a new threshold starts a new crossing |
+| `DELETE /alerts/{id}` | `204` |
+
+An alert: `{"id", "kind", "symbol", "threshold", "cooldown_days", "enabled", "last_fired_on",
+"created_at"}`. `cooldown_days` is 1–30 (default 1): it fires at most once in that many days.
+
+| `kind` | `threshold` | Fires when |
+|---|---|---|
+| `price_above` / `price_below` | a price | the close crosses it (the previous close on the other side) |
+| `change_pct` | percent, up to 100 | the day's change is at least this in either direction |
+| `volatility` | percent, up to 1000 | 21-day annualised volatility rises to it |
+| `drawdown` | percent, up to 100 | the close falls this far below the highest close |
+| `downside` | percent, up to 100 | the 30-day probability of a 10% fall rises to it |
+| `concentration` | percent, up to 100 | the largest holding's weight rises to it (no `symbol`) |
+| `earnings` | none | a 10-K, 10-Q or earnings 8-K (item 2.02) is filed after the alert was created |
+
+Risk alerts fire on the way up: the measure must drop below the threshold before it can fire again.
+
+### Notifications
+
+| Request | Response |
+|---|---|
+| `GET /notifications` | `{"notifications": [<notification>], "unread": 1}`, the latest 100 |
+| `POST /notifications/read` | `204`: everything is read |
+| `GET /notifications/settings` | `{"timezone": "Australia/Melbourne", "daily_time": "10:30:00", "language": "en", "report": true, "price": true, "risk": true, "earnings": true}` |
+| `PUT /notifications/settings` | The same object; `timezone` is an IANA name, `daily_time` `HH:MM` |
+| `POST /notifications/devices` `{"token": "ExponentPushToken[…]", "platform": "ios"}` | `201`, or `200` when known |
+| `DELETE /notifications/devices/{token}` | `204` |
+
+A notification: `{"id", "category", "payload", "url", "created_at", "read"}`. `category` is
+`report`, `price`, `risk` or `earnings`; switching a category off in the settings stops new ones.
+`url` is the app route it opens (`/report/2026-11-25`, `/stock/NVDA`, `/portfolio`). `payload` is
+data; the app and push messages write the words:
+
+- `{"type": "report", "date", "count"}`
+- `{"type": "alert", "alert": <kind>, "alert_id", "symbol", "value", "threshold", "date"}` — for
+  `concentration`, `symbol` is the largest holding
+- `{"type": "earnings", "alert": "earnings", "alert_id", "symbol", "date", "form", "filed", "items",
+  "filing_url", "revenue_growth", "earnings_growth"}` — growth of the latest quarter, year on year
+
+Each notification is created once (a key per report date, or per alert and market date) and pushed
+through Expo to every registered device, in the settings' `language`. A device Expo reports as gone
+is removed.
 

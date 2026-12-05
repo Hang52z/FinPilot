@@ -5,7 +5,7 @@ TEST := docker compose -f docker-compose.test.yml
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
 
-up: ## Start database and backend (http://localhost:8000)
+up: ## Start database, backend (http://localhost:8000) and the background worker
 	docker compose up --build
 
 down: ## Stop the development stack

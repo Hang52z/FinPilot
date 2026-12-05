@@ -4,12 +4,15 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from app.agent import models as agent_models  # noqa: F401  (register tables)
+from app.alerts import models as alert_models  # noqa: F401
 from app.core.config import get_settings
 from app.core.db import Base
 from app.forecast import models as forecast_models  # noqa: F401
 from app.fundamentals import models as fundamentals_models  # noqa: F401
 from app.market import models as market_models  # noqa: F401
+from app.notifications import models as notification_models  # noqa: F401
 from app.portfolio import models as portfolio_models  # noqa: F401
+from app.reports import models as report_models  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", get_settings().database_url)

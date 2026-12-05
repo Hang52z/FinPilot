@@ -3,9 +3,10 @@ import { Link } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { PageHeader } from '@/components/PageHeader';
+import { useInbox } from '@/hooks/useNotifications';
 import { useLayout, useTheme } from '@/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -26,6 +27,40 @@ function SettingsButton({ inline = false }: { inline?: boolean }) {
   );
 }
 
+/** Opens the inbox; the icon fills while something is unread. */
+function NotificationsButton({ inline = false }: { inline?: boolean }) {
+  const { t } = useTranslation();
+  const { colors, spacing } = useTheme();
+  const unread = useInbox().data?.unread ?? 0;
+  return (
+    <Link href="/notifications" asChild>
+      <Pressable
+        accessibilityLabel={
+          unread ? t('notifications.unread', { count: unread }) : t('notifications.open')
+        }
+        hitSlop={spacing.sm}
+        style={{ marginLeft: inline ? 0 : spacing.md }}
+      >
+        <Ionicons
+          name={unread ? 'notifications' : 'notifications-outline'}
+          size={22}
+          color={colors.text}
+        />
+      </Pressable>
+    </Link>
+  );
+}
+
+function HeaderButtons({ inline = false }: { inline?: boolean }) {
+  const { spacing } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: inline ? spacing.md : 0 }}>
+      <NotificationsButton inline={inline} />
+      <SettingsButton inline={inline} />
+    </View>
+  );
+}
+
 export default function TabsLayout() {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -41,10 +76,10 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        headerRight: () => <SettingsButton />,
+        headerRight: () => <HeaderButtons />,
         ...(wide && {
           header: ({ options }) => (
-            <PageHeader title={options.title ?? ''} right={<SettingsButton inline />} />
+            <PageHeader title={options.title ?? ''} right={<HeaderButtons inline />} />
           ),
           tabBarStyle: { minWidth: 220, width: 220 },
           tabBarActiveBackgroundColor: colors.surface,

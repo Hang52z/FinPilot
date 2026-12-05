@@ -2,6 +2,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent.router import agent
+from app.alerts.router import alerts
 from app.auth.router import LoginGuard, auth, require_user
 from app.core import health
 from app.core.config import get_settings
@@ -9,7 +10,9 @@ from app.core.errors import install_error_handlers
 from app.forecast.router import forecast
 from app.fundamentals.router import fundamentals
 from app.market.router import market, watchlist
+from app.notifications.router import notifications
 from app.portfolio.router import portfolio
+from app.reports.router import reports
 from app.strategies.router import strategies
 from app.valuation.router import valuation
 
@@ -40,7 +43,19 @@ def create_app() -> FastAPI:
     app.include_router(auth, prefix=API_PREFIX)
     # Everything else needs a signed-in user.
     signed_in = [Depends(require_user)]
-    routers = (market, watchlist, fundamentals, valuation, forecast, strategies, portfolio, agent)
+    routers = (
+        market,
+        watchlist,
+        fundamentals,
+        valuation,
+        forecast,
+        strategies,
+        portfolio,
+        agent,
+        alerts,
+        reports,
+        notifications,
+    )
     for router in routers:
         app.include_router(router, prefix=API_PREFIX, dependencies=signed_in)
     return app
