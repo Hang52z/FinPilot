@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import datetime
 from functools import lru_cache
 from typing import Annotated
 
@@ -7,6 +7,8 @@ import httpx
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth.router import User
+from app.core.clock import get_clock
 from app.core.config import get_settings
 from app.core.db import get_db, get_engine
 from app.market.provider import MarketDataProvider
@@ -23,10 +25,6 @@ from app.market.schemas import (
 )
 from app.market.service import MarketService
 from app.market.tiingo import TiingoProvider
-
-
-def utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 @lru_cache
@@ -49,10 +47,6 @@ def get_provider() -> Iterator[MarketDataProvider | None]:
     yield TiingoProvider(
         settings.tiingo_api_key.get_secret_value(), guard, _http_client(settings.tiingo_base_url)
     )
-
-
-def get_clock() -> Callable[[], datetime]:
-    return utcnow
 
 
 def get_service(
@@ -89,17 +83,19 @@ def history(service: Service, symbol: str, range: Range = "1Y") -> HistoryOut:
 
 
 @watchlist.get("", response_model=WatchlistOut)
-def list_watchlist(service: Service) -> WatchlistOut:
-    return service.watchlist()
+def list_watchlist(service: Service, user: User) -> WatchlistOut:
+    return service.watchlist(user.id)
 
 
 @watchlist.post("", response_model=WatchlistItemOut)
-def add_to_watchlist(service: Service, body: WatchlistAdd, response: Response) -> WatchlistItemOut:
-    item, created = service.add_to_watchlist(body.symbol)
+def add_to_watchlist(
+    service: Service, user: User, body: WatchlistAdd, response: Response
+) -> WatchlistItemOut:
+    item, created = service.add_to_watchlist(user.id, body.symbol)
     response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
     return item
 
 
 @watchlist.delete("/{symbol}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_from_watchlist(service: Service, symbol: str) -> None:
-    service.remove_from_watchlist(symbol)
+def remove_from_watchlist(service: Service, user: User, symbol: str) -> None:
+    service.remove_from_watchlist(user.id, symbol)

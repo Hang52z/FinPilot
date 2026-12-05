@@ -5,12 +5,12 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.clock import get_clock
 from app.core.db import get_db
 from app.forecast import backtest
 from app.forecast.backtest import BacktestService
 from app.forecast.schemas import BacktestOut, ForecastOut, ForecastQuery
 from app.forecast.service import ForecastService
-from app.market.router import get_clock
 
 Clock = Annotated[Callable[[], datetime], Depends(get_clock)]
 Db = Annotated[Session, Depends(get_db)]

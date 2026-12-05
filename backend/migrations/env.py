@@ -5,6 +5,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.agent import models as agent_models  # noqa: F401  (register tables)
 from app.alerts import models as alert_models  # noqa: F401
+from app.auth import models as auth_models  # noqa: F401
 from app.core.config import get_settings
 from app.core.db import Base
 from app.forecast import models as forecast_models  # noqa: F401

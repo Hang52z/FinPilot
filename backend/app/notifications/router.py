@@ -7,9 +7,10 @@ import httpx
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
+from app.auth.router import User
+from app.core.clock import get_clock
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.market.router import get_clock
 from app.notifications.push import ExpoPush, PushProvider
 from app.notifications.schemas import DeviceIn, NotificationsOut, SettingsIn, SettingsOut
 from app.notifications.service import NotificationService
@@ -30,8 +31,9 @@ def get_service(
     db: Annotated[Session, Depends(get_db)],
     clock: Annotated[Callable[[], datetime], Depends(get_clock)],
     push: Annotated[PushProvider, Depends(get_push)],
+    user: User,
 ) -> NotificationService:
-    return NotificationService(db, clock, push)
+    return NotificationService(db, clock, push, user.id)
 
 
 Service = Annotated[NotificationService, Depends(get_service)]

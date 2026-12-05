@@ -18,6 +18,8 @@ from app.agent.llm import LLMProvider, OpenAICompatible
 from app.agent.schemas import ChatIn, ConversationOut, ConversationsOut, Language, RetryIn, UsageOut
 from app.agent.service import AgentService, Event, Limits
 from app.agent.tools import Services
+from app.auth.router import User
+from app.core.clock import get_clock
 from app.core.config import get_settings
 from app.core.db import get_db, get_engine
 from app.forecast.backtest import BacktestService
@@ -26,7 +28,7 @@ from app.fundamentals.provider import FilingsProvider
 from app.fundamentals.router import get_filings_provider
 from app.fundamentals.service import FundamentalsService
 from app.market.provider import MarketDataProvider
-from app.market.router import get_clock, get_provider
+from app.market.router import get_provider
 from app.market.service import MarketService
 from app.portfolio.service import PortfolioService
 from app.valuation.service import ValuationService
@@ -71,9 +73,10 @@ class Deps:
     clock: Clock
     market: MarketDataProvider | None
     filings: FilingsProvider | None
+    user_id: int
 
     def agent(self, db: Session) -> AgentService:
-        return AgentService(db, self.clock, self.llm, self.limits)
+        return AgentService(db, self.clock, self.llm, self.limits, self.user_id)
 
     def services(self, db: Session) -> Services:
         market = MarketService(db, self.market, self.clock)
@@ -84,7 +87,7 @@ class Deps:
             valuation=ValuationService(db, fundamentals, market, self.clock),
             forecast=ForecastService(db, self.clock),
             backtests=BacktestService(db, self.clock),
-            portfolio=PortfolioService(db, market, self.clock),
+            portfolio=PortfolioService(db, market, self.clock, self.user_id),
         )
 
 
@@ -94,8 +97,9 @@ def get_deps(
     clock: Annotated[Clock, Depends(get_clock)],
     market: Annotated[MarketDataProvider | None, Depends(get_provider)],
     filings: Annotated[FilingsProvider | None, Depends(get_filings_provider)],
+    user: User,
 ) -> Deps:
-    return Deps(llm, limits, clock, market, filings)
+    return Deps(llm, limits, clock, market, filings, user.id)
 
 
 AgentDeps = Annotated[Deps, Depends(get_deps)]

@@ -2,8 +2,10 @@ from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MIN_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -32,10 +34,13 @@ class Settings(BaseSettings):
     sec_max_requests_per_hour: int = 600
     sec_max_requests_per_day: int = 5000
 
-    # The single account that may sign in. Create the hash and secret with `make password`.
-    auth_username: str | None = None
-    auth_password_hash: SecretStr | None = None
+    # Accounts. AUTH_SECRET signs access tokens (`make secret`); changing it signs every device out.
+    # Sign-up stays closed until REGISTRATION_OPEN=true; `make user` adds an account either way.
     auth_secret: SecretStr | None = None
+    registration_open: bool = False
+    access_token_minutes: int = 15
+    session_days: int = 30  # a device unused this long signs in again
+    rate_limit_per_minute: int = 300  # requests per signed-in user
 
     # Research assistant: any OpenAI-compatible chat completions API, e.g. a local Ollama at
     # http://host.docker.internal:11434/v1. Without a base URL and model, chat answers
@@ -51,7 +56,8 @@ class Settings(BaseSettings):
     llm_history_tokens: int = 3000
     llm_input_price: Decimal = Decimal(0)
     llm_output_price: Decimal = Decimal(0)
-    # Tokens per calendar month (UTC); chat answers ai_budget_exceeded beyond it. None: no limit.
+    # Tokens per user and calendar month (UTC); chat answers ai_budget_exceeded beyond it.
+    # None: no limit.
     llm_monthly_token_budget: int | None = None
 
     # Push notifications through Expo's service. An access token is needed only when "enhanced
@@ -63,8 +69,6 @@ class Settings(BaseSettings):
         "expo_access_token",
         "tiingo_api_key",
         "sec_user_agent",
-        "auth_username",
-        "auth_password_hash",
         "auth_secret",
         "llm_base_url",
         "llm_model",
@@ -75,6 +79,13 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_key_is_unset(cls, value: object) -> object:
         return None if value == "" else value
+
+    @model_validator(mode="after")
+    def _strong_secret_in_production(self) -> "Settings":
+        secret = self.auth_secret.get_secret_value() if self.auth_secret else ""
+        if self.env == "production" and len(secret) < MIN_SECRET_LENGTH:
+            raise ValueError(f"AUTH_SECRET needs at least {MIN_SECRET_LENGTH} characters")
+        return self
 
 
 @lru_cache

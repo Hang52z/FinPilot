@@ -24,11 +24,12 @@ Rate = Numeric(20, 10)
 
 
 class Portfolio(Base):
-    """The single personal portfolio. Phase 9 adds an owner."""
+    """A user's portfolio; each user has one."""
 
     __tablename__ = "portfolios"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
     base_currency: Mapped[str] = mapped_column(String(3), default="AUD")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -48,11 +49,12 @@ class Transaction(Base):
             "kind IN ('buy', 'sell', 'deposit', 'withdrawal')", name="ck_transactions_kind"
         ),
         Index("ix_transactions_portfolio_id_trade_date", "portfolio_id", "trade_date"),
+        UniqueConstraint("portfolio_id", "request_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     portfolio_id: Mapped[int] = mapped_column(ForeignKey("portfolios.id", ondelete="CASCADE"))
-    request_id: Mapped[str] = mapped_column(String(64), unique=True)
+    request_id: Mapped[str] = mapped_column(String(64))
     kind: Mapped[str] = mapped_column(String(10))
     trade_date: Mapped[date] = mapped_column(Date)  # market date of the trade
     security_id: Mapped[int | None] = mapped_column(

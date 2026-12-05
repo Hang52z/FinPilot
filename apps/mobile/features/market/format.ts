@@ -46,6 +46,7 @@ const ERROR_KEYS: Record<string, TranslationKey> = {
   provider_unavailable: 'errors.dataUnavailable',
   provider_not_configured: 'errors.dataUnavailable',
   network: 'errors.serverUnreachable',
+  rate_limited: 'errors.rateLimited',
 };
 
 export function errorKey(error: unknown): TranslationKey {

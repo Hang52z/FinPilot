@@ -1,11 +1,13 @@
 """The daily job and the report it produces.
 
-After each NYSE trading day's close data is ready, for every stock in the watchlist, the portfolio
-and the alerts: sync prices, update the 30-day forecast and score matured forecasts (model
-evaluation), refresh SEC filings, check the alerts, then store a structured report with an optional
-model-written summary. A stock whose price did not update is marked stale and never fires an alert;
-when none updated, the report fails and is retried, so a report is never built from old data.
-The report is delivered to the inbox at the user's daily time.
+After each NYSE trading day's close data is ready, for each user and every stock in their
+watchlist, portfolio and alerts: sync prices, update the 30-day forecast and score matured
+forecasts (model evaluation), refresh SEC filings, check the alerts, then store a structured report
+with an optional model-written summary. A stock whose price did not update is marked stale and
+never fires an alert; when none updated, the report fails and is retried, so a report is never
+built from old data.
+The report is delivered to the inbox at the user's daily time. Prices, forecasts and filings are
+shared and stored once, so a stock several users follow is fetched and modelled once.
 """
 
 import contextlib
@@ -19,7 +21,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import status
-from sqlalchemy import select, update
+from sqlalchemy import Select, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -94,23 +96,28 @@ class ReportService:
         self,
         db: Session,
         now: Callable[[], datetime],
+        user_id: int,
         llm: LLMProvider | None = None,
         max_tokens: int = 1024,
     ) -> None:
         self.db = db
         self.now = now
+        self.user_id = user_id
         self.llm = llm
         self.max_tokens = max_tokens
+
+    def _mine(self) -> Select[Report]:
+        return select(Report).where(Report.user_id == self.user_id)
 
     # Reading --------------------------------------------------------------------------------
 
     def reports(self) -> ReportsOut:
-        rows = self.db.scalars(select(Report).order_by(Report.market_date.desc()).limit(LIST_SIZE))
+        rows = self.db.scalars(self._mine().order_by(Report.market_date.desc()).limit(LIST_SIZE))
         return ReportsOut(reports=[_summary_out(r) for r in rows])
 
     def report(self, day: date | None) -> ReportOut:
         """`day` None: the latest complete report."""
-        q = select(Report)
+        q = self._mine()
         if day is None:
             q = q.where(Report.status == "complete").order_by(Report.market_date.desc()).limit(1)
         else:
@@ -136,12 +143,14 @@ class ReportService:
         now = self.now()
         self.db.execute(
             insert(Report)
-            .values(market_date=day, status="running", attempts=0, started_at=now)
-            .on_conflict_do_nothing(index_elements=["market_date"])
+            .values(
+                user_id=self.user_id, market_date=day, status="running", attempts=0, started_at=now
+            )
+            .on_conflict_do_nothing(index_elements=["user_id", "market_date"])
         )
         self.db.commit()
         r = self.db.scalar(
-            select(Report).where(Report.market_date == day).with_for_update(skip_locked=True)
+            self._mine().where(Report.market_date == day).with_for_update(skip_locked=True)
         )
         if r is None:
             return None
@@ -170,7 +179,7 @@ class ReportService:
         try:
             self._build(report, day, symbols, sv, language)
         except Exception:
-            log.exception("daily report for %s failed", day)
+            log.exception("daily report for %s (user %s) failed", day, self.user_id)
             self.db.rollback()
             report = self.db.get(Report, report.id)
             assert report is not None
@@ -180,7 +189,7 @@ class ReportService:
         return report
 
     def _symbols(self, sv: Services) -> list[str]:
-        watched = {i.symbol for i in sv.market.watchlist().items}
+        watched = {i.symbol for i in sv.market.watchlist(self.user_id).items}
         held = {h.symbol for h in sv.portfolio.summary().holdings}
         return sorted(watched | held | sv.alerts.symbols())
 
@@ -189,7 +198,11 @@ class ReportService:
     ) -> None:
         previous = self.db.scalar(
             select(Report.market_date)
-            .where(Report.status == "complete", Report.market_date < day)
+            .where(
+                Report.user_id == self.user_id,
+                Report.status == "complete",
+                Report.market_date < day,
+            )
             .order_by(Report.market_date.desc())
             .limit(1)
         )
@@ -359,7 +372,7 @@ class ReportService:
         """Put the latest undelivered report in the inbox once the user's daily time has come
         (on the day it was finished, or right away when that time has passed)."""
         r = self.db.scalar(
-            select(Report)
+            self._mine()
             .where(Report.status == "complete", Report.delivered_at.is_(None))
             .order_by(Report.market_date.desc())
             .limit(1)
@@ -378,7 +391,11 @@ class ReportService:
         # Older undelivered reports are superseded by this one.
         self.db.execute(
             update(Report)
-            .where(Report.delivered_at.is_(None), Report.market_date <= r.market_date)
+            .where(
+                Report.user_id == self.user_id,
+                Report.delivered_at.is_(None),
+                Report.market_date <= r.market_date,
+            )
             .values(delivered_at=now)
         )
         self.db.commit()

@@ -15,6 +15,7 @@ from app.agent.models import ChatMessage
 from app.agent.router import Deps, get_limits, get_llm
 from app.agent.schemas import ChatIn
 from app.agent.service import AgentService, Limits
+from app.auth.service import CurrentUser
 from tests.conftest import NOW, FakeFilingsProvider, FakeProvider, bar, weekdays
 
 URL = "/api/v1/agent"
@@ -266,7 +267,7 @@ def test_invalid_questions_are_rejected(agent: TestClient) -> None:
 
 
 def test_stopping_keeps_what_was_written(
-    db: Session, provider: FakeProvider, sec: FakeFilingsProvider
+    db: Session, provider: FakeProvider, sec: FakeFilingsProvider, user: CurrentUser
 ) -> None:
     cancelled = threading.Event()
 
@@ -282,8 +283,8 @@ def test_stopping_keeps_what_was_written(
     def now() -> datetime:
         return NOW
 
-    services = Deps(None, Limits(), now, provider, sec).services(db)
-    service = AgentService(db, now, Interrupted(), Limits())
+    services = Deps(None, Limits(), now, provider, sec, user.id).services(db)
+    service = AgentService(db, now, Interrupted(), Limits(), user.id)
     conversation_id, _ = service.ask(ChatIn(request_id="stop-test-1", message="NVDA?"))
     events = list(service.answer(conversation_id, "en", services, cancelled))
 

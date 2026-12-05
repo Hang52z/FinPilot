@@ -9,7 +9,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 3. [docs/architecture.md](docs/architecture.md) and [docs/api.md](docs/api.md).
 4. [docs/decisions/](docs/decisions/) — why things are the way they are.
 
-**Current phase: 8 — Automated Reports & Notifications (complete).** Do not start work from a later phase unless asked.
+**Current phase: 9 — Authentication, Privacy & Security (complete; BYOK moved to Phase 11).** Do not start work from a later phase unless asked.
 
 ## Principles
 
@@ -25,13 +25,15 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 | Task | Command |
 |---|---|
 | Start db + API + worker | `make up` |
+| Add an account / new password | `make user` |
+| `AUTH_SECRET` line for `.env` | `make secret` |
+| Back up the database / prove it restores | `make backup` / `make restore-check` |
 | All CI checks | `make check` |
 | Backend checks | `make check-backend` (ruff, mypy, migration round-trip, pytest) |
 | App checks | `make check-mobile` (eslint, prettier, tsc, jest, web build) |
 | Web app | `make web` |
 | Assistant evaluation (real model) | `make eval` |
 | New migration | `make migration m="..."` |
-| Account lines for `.env` | `make password` |
 
 The app can also be checked on the host: `cd apps/mobile && npm run check`.
 `make web` serves the web app at `http://localhost:8081` (or the next free port). With `ENV=development`
@@ -52,9 +54,15 @@ Add mobile packages with `npx expo install <pkg>` so versions match the Expo SDK
 | `core/db.py` | `Base` for ORM models, `get_engine()`, `get_db()` session dependency. |
 | `core/health.py` | `GET /api/v1/health`. |
 | `core/errors.py` | `AppError` and the `{"error": "<code>"}` response contract. |
-| `auth/credentials.py` | Pure: scrypt password hashes, signed session tokens (standard library). |
-| `auth/router.py` | `/auth/login`, `/auth/me`; `require_user` (applied to every other router in `main.py`); login lockout. |
-| `auth/password.py` | `make password`: prints the `AUTH_*` lines for `.env`. |
+| `core/clock.py` | `get_clock`: the current time as a dependency tests replace. |
+| `core/ratelimit.py` | `SlidingWindow` counters in the API process; `rate_limited`. |
+| `auth/credentials.py` | Pure: scrypt password hashes, signed access tokens, refresh token hashes (standard library). |
+| `auth/models.py` | `User`, `AuthSession` (rotating refresh token), `AuditEvent`. |
+| `auth/service.py` | Sign-up, sign-in, refresh (reuse ends the session), sign-out, password change; `CurrentUser`; `audit`; `Guards` (login, sign-up and request limits). |
+| `auth/router.py` | `/auth/*`; the web's refresh cookie; `require_user` and `limit_rate` (applied to every other router in `main.py`). |
+| `auth/cli.py` | `make user` (add an account or set a new password) and `make secret`. |
+| `account/service.py` | Export everything a user owns; delete the account (the database cascades). |
+| `account/router.py` | `/account/export`, `DELETE /account`. |
 | `market/provider.py` | `MarketDataProvider` protocol, data classes, market error codes, symbol rules. |
 | `market/tiingo.py` | Tiingo implementation (the only file that knows Tiingo's API). |
 | `market/quota.py` | `UsageGuard`: plan limits checked and recorded in `provider_usage`. |
@@ -104,7 +112,7 @@ Add mobile packages with `npx expo install <pkg>` so versions match the Expo SDK
 | `notifications/router.py` | `/notifications`, `/notifications/settings`, `/notifications/devices`. |
 | `reports/service.py` | The daily job: sync, forecast, scoring, filings, alerts, report and summary; delivery at the user's time. |
 | `reports/router.py` | `/reports`, `/reports/latest`, `/reports/{date}`. |
-| `worker.py` | The background worker: every minute, the daily job and delivery (`python -m app.worker`). |
+| `worker.py` | The background worker: every minute, for each user, the daily job and delivery (`python -m app.worker`). |
 
 New business modules go in `backend/app/<module>/` (e.g. `market/`) with their own router,
 models, schemas and service. No circular imports between modules. All financial math lives in the backend.
@@ -113,12 +121,12 @@ models, schemas and service. No circular imports between modules. All financial 
 
 | Path | Responsibility |
 |---|---|
-| `app/` | Routes only (Expo Router). `(tabs)/` holds the four tabs; `stock/[symbol].tsx` is the detail; `report/[date].tsx` is the daily report; `settings.tsx`, `transaction.tsx`, `conversations.tsx`, `notifications.tsx` and `alerts.tsx` are modals; `login.tsx` shows when signed out (`Stack.Protected` in `_layout.tsx`). |
+| `app/` | Routes only (Expo Router). `(tabs)/` holds the four tabs; `stock/[symbol].tsx` is the detail; `report/[date].tsx` is the daily report; `settings.tsx`, `account.tsx`, `transaction.tsx`, `conversations.tsx`, `notifications.tsx` and `alerts.tsx` are modals; `login.tsx` shows when signed out (`Stack.Protected` in `_layout.tsx`). |
 | `components/` | Shared UI. `Screen` is the base container for every screen; `PageHeader` is the wide-window header. |
 | `hooks/` | TanStack Query hooks, one per server resource; `useSession` for the signed-in session. |
-| `services/api.ts` | The only place that calls `fetch` (`expo/fetch` for streams); sends the session token; a `401 unauthorized` signs out. `ApiError.code` carries the backend error code. Server-sent events parser; `newRequestId`. |
-| `services/session.ts` | The signed-in session: in memory and in AsyncStorage. |
-| `services/auth.ts` | Sign-in endpoint. |
+| `services/api.ts` | The only place that calls `fetch` (`expo/fetch` for streams); sends the access token, renews it once on `401 unauthorized` (one refresh at a time) and signs out when renewal is refused. `ApiError.code` carries the backend error code. Server-sent events parser; `newRequestId`. |
+| `services/session.ts` | The session: access token in memory, refresh token in the keychain (expo-secure-store; an HttpOnly cookie on the web), username in AsyncStorage. |
+| `services/auth.ts` | Sign-in, sign-up, sign-out, password change, export, account deletion; username and password rules (mirror the API). |
 | `services/market.ts` | Market and watchlist endpoints and their types. |
 | `services/fundamentals.ts` | Fundamentals and filings endpoints and their types. |
 | `services/valuation.ts` | Valuation and peer endpoints and their types. |
@@ -175,9 +183,13 @@ models, schemas and service. No circular imports between modules. All financial 
   is idempotent: reports are unique per market date, notifications per `dedupe_key`. Use
   `market/calendar.py` for trading days. Never build a report or fire an alert from data older than
   the session. Notification payloads are data; text is written by the reader's language.
-- **Auth**: every new router is included with `dependencies=signed_in` in `main.py`; only `/health`
-  and `/auth/login` are public. Never log passwords, hashes, tokens or `AUTH_SECRET`.
-- **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`; the `api` fixture is signed in), and a scripted `FakeLLM` for the assistant (`tests/test_agent_api.py`);
+- **Auth and privacy**: every new router is included with `dependencies=signed_in` in `main.py`;
+  only `/health` and the public `/auth` routes are open. Personal data gets a `user_id` (cascade
+  delete), its service takes the user's id and filters by it, another user's id answers `404`, and
+  the export in `account/service.py` includes it. Shared data (prices, filings, forecasts) has no
+  owner. Record security events with `auth.service.audit`. Never log passwords, hashes, tokens or
+  `AUTH_SECRET`.
+- **Tests**: backend tests use the real test database, `FakeProvider` and `FakeFilingsProvider` (`tests/conftest.py`; the `api` fixture acts as the `user` fixture; switch with `signed_in[0] = add_user(db, "other")`), and a scripted `FakeLLM` for the assistant (`tests/test_agent_api.py`); real sign-in flows are in `tests/test_auth.py`;
   app tests mock `fetch` with `test-utils/mockApi.ts` (`events` for streams) and start signed in (`jest.setup.ts`). Every change adds or updates tests. Never delete or skip a test to get green.
 
 ## Completion report

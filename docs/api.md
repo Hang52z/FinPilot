@@ -9,16 +9,23 @@ Base path: `/api/v1`. JSON only. Interactive docs at `/docs` outside production.
 - **Decimals** (prices, changes, reported amounts) are JSON strings to keep exact precision, e.g. `"149.3000"`.
 - **Dates**: `date` fields are exchange market dates (`YYYY-MM-DD`); `*_at` fields are UTC timestamps.
 - **Symbols** are case-insensitive in requests and upper-case in responses. Allowed: `A–Z 0–9 . -`, 1–10 characters.
-- **Sign-in**: every route except `GET /health` and `POST /auth/login` needs
-  `Authorization: Bearer <token>` (see Auth).
+- **Sign-in**: every route except `GET /health` and the public `/auth` routes needs
+  `Authorization: Bearer <access_token>` (see Auth). Each user sees and changes only their own
+  watchlist, portfolio, conversations, alerts, notifications and reports; another user's id answers
+  `404` as if it did not exist. Market data, filings and forecasts are shared.
 
 | Code | Status | Meaning |
 |---|---|---|
 | `invalid_request` | 422 | A parameter or body field is invalid |
-| `unauthorized` | 401 | No token, or the token is invalid or expired |
+| `unauthorized` | 401 | No token, or the token or its session is invalid, expired or ended |
 | `invalid_credentials` | 401 | Wrong username or password |
-| `too_many_attempts` | 429 | 5 wrong passwords within 15 minutes; try again later |
-| `auth_not_configured` | 503 | The server has no account (`AUTH_*` unset); only `/health` answers |
+| `too_many_attempts` | 429 | Too many wrong passwords for this username, or sign-ups; try again later |
+| `rate_limited` | 429 | More than the signed-in user's requests per minute |
+| `registration_closed` | 403 | Sign-up is closed on this server |
+| `username_taken` | 409 | Another account has this username (ignoring case) |
+| `invalid_username` | 422 | Not 3–30 of `A–Z a–z 0–9 . _ -` |
+| `invalid_password` | 422 | Not 10–200 characters, or the same as the username |
+| `auth_not_configured` | 503 | The server has no `AUTH_SECRET`; only `/health` answers |
 | `invalid_symbol` | 422 | Symbol has invalid characters or length |
 | `symbol_not_found` | 404 | The provider does not know the symbol, or it is not in the watchlist |
 | `provider_unavailable` | 503 | The data provider failed and nothing is stored for this request |
@@ -33,12 +40,12 @@ Base path: `/api/v1`. JSON only. Interactive docs at `/docs` outside production.
 | `invalid_date` | 422 | A date in the future (New York) or before 1970 |
 | `same_currency` | 422 | An exchange rate for the base currency itself |
 | `llm_not_configured` | 503 | No model server is set (`LLM_BASE_URL`, `LLM_MODEL`) |
-| `ai_budget_exceeded` | 429 | This month's `LLM_MONTHLY_TOKEN_BUDGET` is used up |
+| `ai_budget_exceeded` | 429 | The user's `LLM_MONTHLY_TOKEN_BUDGET` for this month is used up |
 | `duplicate_request` | 409 | A question with this `request_id` was already received; nothing is stored again |
 | `conversation_not_found` | 404 | No conversation with this id |
 | `nothing_to_retry` | 409 | The conversation has no messages |
 | `alert_not_found` | 404 | No alert with this id |
-| `too_many_alerts` | 409 | 100 alerts already exist |
+| `too_many_alerts` | 409 | The user has 100 alerts already |
 | `invalid_threshold` | 422 | A threshold outside the alert kind's range |
 | `report_not_found` | 404 | No report for that market date (or no complete report yet) |
 
@@ -55,29 +62,59 @@ When the provider fails but data is stored, endpoints return the stored data wit
 
 ## Auth
 
-One account, set on the server with `AUTH_USERNAME`, `AUTH_PASSWORD_HASH` and `AUTH_SECRET`
-(`make password` prints them). There is no registration.
+Accounts live in the database. Sign-up is closed until the server sets `REGISTRATION_OPEN=true`;
+`make user` adds an account (or a new password) on the server either way.
 
-### `POST /auth/login`
+| Route | Auth | Body → answer |
+|---|---|---|
+| `GET /auth/registration` | public | `{"open": false}` |
+| `POST /auth/register` | public | `{"username", "password", "client"}` → `201` session |
+| `POST /auth/login` | public | `{"username", "password", "client"}` → session |
+| `POST /auth/refresh` | public | `{"refresh_token"}` (phone) or `{}` with the cookie (web) → session |
+| `POST /auth/logout` | token | `204`; ends this session (and clears the web cookie) |
+| `POST /auth/password` | token | `{"current_password", "new_password"}` → `204`; other sessions end |
+| `GET /auth/me` | token | `{"username": "hang"}` |
+
+A session:
 
 ```json
-{"username": "hang", "password": "..."}
+{
+  "username": "hang",
+  "access_token": "v2.eyJzdWIiOjEsInNpZCI6NywiZXhwIjoxNzk...",
+  "expires_at": "2026-12-06T01:15:00Z",
+  "refresh_token": "Vb3H...43 characters"
+}
 ```
 
-```json
-{"username": "hang", "token": "v1.eyJzdWIiOi....", "expires_at": "2027-01-02T01:00:00Z"}
-```
+- `client` is `"app"` (default) or `"web"`. The app receives `refresh_token` and keeps it in the
+  device keychain. The web receives `refresh_token: null` and an HttpOnly, Secure, SameSite=Strict
+  cookie `finpilot_refresh` scoped to `/api/v1/auth`; send `/auth` requests with credentials.
+- Send the access token as `Authorization: Bearer <access_token>`. It lasts 15 minutes
+  (`ACCESS_TOKEN_MINUTES`) and is checked against its session on every request, so signing out,
+  a password change or account deletion ends it at once. On `401 unauthorized`, refresh once and
+  repeat the request; if refresh answers `401`, sign in again.
+- Each refresh returns a new refresh token; the old one stops working. A replaced refresh token
+  used again within 60 seconds (two requests racing) gets an access token with
+  `refresh_token: null` (keep the current one); later, it ends the session, since a copy exists.
+- A session unused for 30 days (`SESSION_DAYS`) ends.
+- Usernames: 3–30 of `A–Z a–z 0–9 . _ -`, unique ignoring case. Passwords: 10–200 characters, not
+  the username.
+- Limits: 5 wrong passwords per username within 15 minutes, then `429 too_many_attempts`;
+  10 sign-ups an hour in total; 300 requests a minute per signed-in user (`RATE_LIMIT_PER_MINUTE`),
+  then `429 rate_limited`. Counters live in the API process; a restart clears them.
+- Changing `AUTH_SECRET` signs every device out.
 
-- The token is valid for 30 days. Send it as `Authorization: Bearer <token>`.
-- Wrong username or password: `401 invalid_credentials`. After 5 failures within 15 minutes every
-  login answers `429 too_many_attempts` until the oldest failure is 15 minutes old (a server restart
-  clears the count).
-- Tokens are signed, not stored: signing out deletes the token on the device; changing
-  `AUTH_SECRET` (or `AUTH_USERNAME`) signs every device out.
+## Account
 
-### `GET /auth/me`
+| Route | Answer |
+|---|---|
+| `GET /account/export` | JSON file (`Content-Disposition: attachment`) with everything the account owns |
+| `DELETE /account` `{"password"}` | `204`; deletes the account and all its data; `401 invalid_credentials` for a wrong password |
 
-`{"username": "hang"}` for a valid token, else `401 unauthorized`.
+The export has `exported_at`, `account` (`username`, `created_at`), `watchlist`, `portfolio`
+(`base_currency`, `transactions`, `fx_rates`), `conversations` with their `messages`, `alerts`,
+`notification_settings`, `notifications`, `reports` and `push_devices` (platform and date only).
+Shared market data, password hashes and push tokens are not included.
 
 ## `GET /market/search?q=<text>`
 
@@ -546,7 +583,7 @@ base currency changes.
 ```
 
 - `request_id`: 8–64 characters `A–Z a–z 0–9 _ -`, chosen by the client once per new transaction, so
-  a retried request records it once.
+  a retried request records it once. It is unique within the user's portfolio.
 - Limits: `quantity` above 0 with up to 8 decimals; `price` above 0 with up to 6; `fee` 0 or more
   with up to 2 (default 0); `amount` above 0 with up to 2; `fx_rate` above 0 with up to 8.
   `trade_date` is the market date, not after today in New York.
@@ -704,7 +741,8 @@ real data. A case passes when the answer completes, calls the expected tools, me
 
 A background worker (`python -m app.worker`, the `worker` service) runs every minute. For the latest
 NYSE session whose closing data is ready (18:00 New York; weekends and exchange holidays are not
-sessions), once, for every stock in the watchlist, the portfolio and the alerts:
+sessions), once per user, for every stock in that user's watchlist, portfolio and alerts (shared
+prices, forecasts and filings are fetched and computed once):
 
 1. sync daily prices; a stock whose last close is not that session's is *stale*;
 2. for current stocks: the 30-day GARCH forecast (a stored run when the data is unchanged), scoring of

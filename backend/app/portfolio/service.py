@@ -8,6 +8,7 @@ from decimal import Decimal
 import numpy as np
 from fastapi import status
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -111,19 +112,29 @@ def cash_change(t: Transaction) -> Decimal:
 
 
 class PortfolioService:
-    def __init__(self, db: Session, market: MarketService, now: Callable[[], datetime]) -> None:
+    def __init__(
+        self, db: Session, market: MarketService, now: Callable[[], datetime], user_id: int
+    ) -> None:
         self._db = db
         self._market = market
         self._now = now
+        self._user_id = user_id
 
     # Records ---------------------------------------------------------------------------------
 
     def _portfolio(self) -> Portfolio:
-        portfolio = self._db.scalar(select(Portfolio).order_by(Portfolio.id).limit(1))
+        """The user's portfolio, created on first use."""
+        mine = select(Portfolio).where(Portfolio.user_id == self._user_id)
+        portfolio = self._db.scalar(mine)
         if portfolio is None:
-            portfolio = Portfolio(base_currency="AUD")
-            self._db.add(portfolio)
+            self._db.execute(
+                insert(Portfolio)
+                .values(user_id=self._user_id, base_currency="AUD")
+                .on_conflict_do_nothing(index_elements=["user_id"])
+            )
             self._db.commit()
+            portfolio = self._db.scalar(mine)
+            assert portfolio is not None
         return portfolio
 
     def _rows(self, portfolio: Portfolio) -> list[tuple[Transaction, str | None]]:
@@ -246,7 +257,7 @@ class PortfolioService:
         """Returns the transaction and whether it is new; a repeated `request_id` returns the
         transaction first recorded with it."""
         portfolio = self._portfolio()
-        existing = self._by_request(data.request_id)
+        existing = self._by_request(portfolio, data.request_id)
         if existing is not None:
             return existing, False
         t = Transaction(portfolio_id=portfolio.id, request_id=data.request_id)
@@ -258,17 +269,17 @@ class PortfolioService:
             self._db.commit()
         except IntegrityError:  # the same request, recorded concurrently
             self._db.rollback()
-            existing = self._by_request(data.request_id)
+            existing = self._by_request(portfolio, data.request_id)
             if existing is None:
                 raise
             return existing, False
         return self._out(t, symbol), True
 
-    def _by_request(self, request_id: str) -> TransactionOut | None:
+    def _by_request(self, portfolio: Portfolio, request_id: str) -> TransactionOut | None:
         row = self._db.execute(
             select(Transaction, Security.symbol)
             .outerjoin(Security, Security.id == Transaction.security_id)
-            .where(Transaction.request_id == request_id)
+            .where(Transaction.portfolio_id == portfolio.id, Transaction.request_id == request_id)
         ).first()
         return None if row is None else self._out(row[0], row[1])
 

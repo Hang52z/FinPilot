@@ -5,7 +5,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, literal_column, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -25,19 +25,27 @@ INBOX_SIZE = 100
 
 
 class NotificationService:
-    def __init__(self, db: Session, now: Callable[[], datetime], push: PushProvider | None) -> None:
+    def __init__(
+        self, db: Session, now: Callable[[], datetime], push: PushProvider | None, user_id: int
+    ) -> None:
         self.db = db
         self.now = now
         self.push = push
+        self.user_id = user_id
 
     # Settings -------------------------------------------------------------------------------
 
     def preferences(self) -> NotificationSettings:
-        row = self.db.get(NotificationSettings, 1)
+        mine = select(NotificationSettings).where(NotificationSettings.user_id == self.user_id)
+        row = self.db.scalar(mine)
         if row is None:
-            self.db.execute(insert(NotificationSettings).values(id=1).on_conflict_do_nothing())
+            self.db.execute(
+                insert(NotificationSettings)
+                .values(user_id=self.user_id)
+                .on_conflict_do_nothing(index_elements=["user_id"])
+            )
             self.db.commit()
-            row = self.db.get(NotificationSettings, 1)
+            row = self.db.scalar(mine)
             assert row is not None
         return row
 
@@ -64,10 +72,15 @@ class NotificationService:
 
     def inbox(self) -> NotificationsOut:
         rows = self.db.scalars(
-            select(Notification).order_by(Notification.id.desc()).limit(INBOX_SIZE)
+            select(Notification)
+            .where(Notification.user_id == self.user_id)
+            .order_by(Notification.id.desc())
+            .limit(INBOX_SIZE)
         )
         unread = self.db.scalar(
-            select(func.count()).select_from(Notification).where(Notification.read_at.is_(None))
+            select(func.count())
+            .select_from(Notification)
+            .where(Notification.user_id == self.user_id, Notification.read_at.is_(None))
         )
         return NotificationsOut(
             notifications=[
@@ -86,26 +99,32 @@ class NotificationService:
 
     def mark_read(self) -> None:
         self.db.execute(
-            update(Notification).where(Notification.read_at.is_(None)).values(read_at=self.now())
+            update(Notification)
+            .where(Notification.user_id == self.user_id, Notification.read_at.is_(None))
+            .values(read_at=self.now())
         )
         self.db.commit()
 
     # Devices --------------------------------------------------------------------------------
 
     def register(self, data: DeviceIn) -> bool:
-        """True when the device is new."""
-        result = self.db.execute(
-            insert(PushDevice)
-            .values(token=data.token, platform=data.platform)
-            .on_conflict_do_nothing()
-            .returning(PushDevice.id)
+        """True when the device is new. A device moves to the user who signed in on it last."""
+        stmt = insert(PushDevice).values(
+            user_id=self.user_id, token=data.token, platform=data.platform
         )
-        created = result.scalar() is not None
+        inserted = self.db.scalar(
+            stmt.on_conflict_do_update(
+                index_elements=["token"], set_={"user_id": stmt.excluded.user_id}
+            ).returning(literal_column("xmax = 0"))  # Postgres: true for an inserted row
+        )
+        created = bool(inserted)
         self.db.commit()
         return created
 
     def unregister(self, token: str) -> None:
-        self.db.execute(delete(PushDevice).where(PushDevice.token == token))
+        self.db.execute(
+            delete(PushDevice).where(PushDevice.user_id == self.user_id, PushDevice.token == token)
+        )
         self.db.commit()
 
     # Creating notifications -----------------------------------------------------------------
@@ -121,6 +140,7 @@ class NotificationService:
         inserted = self.db.execute(
             insert(Notification)
             .values(
+                user_id=self.user_id,
                 dedupe_key=dedupe_key,
                 category=category,
                 payload=payload,
@@ -128,7 +148,7 @@ class NotificationService:
                 created_at=self.now(),
                 push_status="no_device",
             )
-            .on_conflict_do_nothing(index_elements=["dedupe_key"])
+            .on_conflict_do_nothing(index_elements=["user_id", "dedupe_key"])
             .returning(Notification.id)
         ).scalar()
         self.db.commit()
@@ -138,7 +158,9 @@ class NotificationService:
         return inserted
 
     def _push(self, notification_id: int, payload: dict[str, Any], url: str, language: str) -> None:
-        tokens = list(self.db.scalars(select(PushDevice.token)))
+        tokens = list(
+            self.db.scalars(select(PushDevice.token).where(PushDevice.user_id == self.user_id))
+        )
         if not tokens or self.push is None:
             return
         title, body = message_text(payload, language)

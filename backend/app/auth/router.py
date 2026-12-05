@@ -1,162 +1,198 @@
-"""Login for the single account configured in the environment, and the dependency that protects
-every other route.
+"""Sign-up, sign-in, refresh, sign-out and password change; `require_user` protects every other
+route and `limit_rate` caps each user's requests (both applied in `main.py`).
 
-There is one account (`AUTH_USERNAME`, `AUTH_PASSWORD_HASH`); tokens are signed with `AUTH_SECRET`
-and last TOKEN_DAYS. After MAX_FAILURES wrong passwords within LOCKOUT, logins are refused until the
-oldest failure is LOCKOUT old. The count lives in the process: a restart clears it.
+The web app keeps its refresh token in an HttpOnly cookie that only `/auth` requests carry; the
+phone app receives it in the response body and keeps it in the device keychain.
 """
 
-import hmac
-import threading
-import time
-from collections import deque
 from collections.abc import Callable
-from datetime import datetime, timedelta
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Cookie, Depends, Request, Response, status
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-from app.auth.credentials import issue_token, token_subject, verify_password
+from app.auth.service import (
+    MAX_PASSWORD,
+    AuthService,
+    CurrentUser,
+    Guards,
+    Issued,
+    NotConfigured,
+    RegistrationClosed,
+    Unauthorized,
+)
+from app.core.clock import get_clock
 from app.core.config import Settings, get_settings
-from app.core.errors import AppError
-from app.market.router import get_clock
+from app.core.db import get_db
+from app.core.ratelimit import RateLimited
 
-TOKEN_DAYS = 30
-MAX_FAILURES = 5
-LOCKOUT = 15 * 60  # seconds
+REFRESH_COOKIE = "finpilot_refresh"
+COOKIE_PATH = "/api/v1/auth"
 
-
-class NotConfigured(AppError):
-    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    code = "auth_not_configured"
+Client = Literal["web", "app"]
 
 
-class Unauthorized(AppError):
-    status_code = status.HTTP_401_UNAUTHORIZED
-    code = "unauthorized"
+def get_guards(request: Request) -> Guards:
+    guards: Guards = request.app.state.guards
+    return guards
 
 
-class InvalidCredentials(AppError):
-    status_code = status.HTTP_401_UNAUTHORIZED
-    code = "invalid_credentials"
-
-
-class TooManyAttempts(AppError):
-    status_code = status.HTTP_429_TOO_MANY_REQUESTS
-    code = "too_many_attempts"
-
-
-class LoginGuard:
-    """Counts recent failed logins. Thread-safe: sync routes run in a thread pool."""
-
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
-        self._clock = clock
-        self._failures: deque[float] = deque()
-        self._lock = threading.Lock()
-
-    def _prune(self) -> None:
-        while self._failures and self._clock() - self._failures[0] >= LOCKOUT:
-            self._failures.popleft()
-
-    def check(self) -> None:
-        with self._lock:
-            self._prune()
-            if len(self._failures) >= MAX_FAILURES:
-                raise TooManyAttempts()
-
-    def failed(self) -> None:
-        with self._lock:
-            self._failures.append(self._clock())
-
-    def succeeded(self) -> None:
-        with self._lock:
-            self._failures.clear()
-
-
-class Account(BaseModel):
-    username: str
-    password_hash: str
-    secret: str
-
-
-def get_account(settings: Annotated[Settings, Depends(get_settings)]) -> Account:
-    if not (settings.auth_username and settings.auth_password_hash and settings.auth_secret):
+def get_auth(
+    db: Annotated[Session, Depends(get_db)],
+    clock: Annotated[Callable[[], datetime], Depends(get_clock)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthService:
+    if settings.auth_secret is None:
         raise NotConfigured()
-    return Account(
-        username=settings.auth_username,
-        password_hash=settings.auth_password_hash.get_secret_value(),
-        secret=settings.auth_secret.get_secret_value(),
+    return AuthService(
+        db,
+        clock,
+        settings.auth_secret.get_secret_value(),
+        settings.access_token_minutes,
+        settings.session_days,
     )
 
 
-def get_guard(request: Request) -> LoginGuard:
-    guard: LoginGuard = request.app.state.login_guard
-    return guard
-
-
-def _same(a: str, b: str) -> bool:
-    return hmac.compare_digest(a.encode(), b.encode())
-
-
+Auth = Annotated[AuthService, Depends(get_auth)]
 bearer = HTTPBearer(auto_error=False)
 
 
 def require_user(
-    account: Annotated[Account, Depends(get_account)],
-    clock: Annotated[Callable[[], datetime], Depends(get_clock)],
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> str:
-    """The signed-in username; 401 `unauthorized` without a valid token."""
+    auth: Auth, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
+) -> CurrentUser:
+    """The signed-in user; 401 `unauthorized` without a valid access token."""
     if credentials is None:
         raise Unauthorized()
-    subject = token_subject(credentials.credentials, clock(), account.secret)
-    if subject is None or not _same(subject, account.username):
-        raise Unauthorized()
-    return subject
+    return auth.authenticate(credentials.credentials)
+
+
+User = Annotated[CurrentUser, Depends(require_user)]
+
+
+def limit_rate(user: User, guards: Annotated[Guards, Depends(get_guards)]) -> None:
+    if not guards.requests.hit(f"user:{user.id}"):
+        raise RateLimited()
 
 
 class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=100)
-    password: str = Field(min_length=1, max_length=1000)
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD)
+    client: Client = "app"
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str | None = Field(default=None, max_length=200)  # the web app sends none
+
+
+class PasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=MAX_PASSWORD)
+    new_password: str = Field(min_length=1, max_length=MAX_PASSWORD)
 
 
 class SessionOut(BaseModel):
     username: str
-    token: str
+    access_token: str
     expires_at: datetime
+    refresh_token: str | None  # the phone app's; null for the web app (cookie) or when unchanged
 
 
 class UserOut(BaseModel):
     username: str
 
 
+class RegistrationOut(BaseModel):
+    open: bool
+
+
+def _session(issued: Issued, client: Client, response: Response, settings: Settings) -> SessionOut:
+    refresh = issued.refresh_token
+    if client == "web" and refresh is not None:
+        response.set_cookie(
+            REFRESH_COOKIE,
+            refresh,
+            max_age=settings.session_days * 86400,
+            path=COOKIE_PATH,
+            secure=True,
+            httponly=True,
+            samesite="strict",
+        )
+        refresh = None
+    return SessionOut(
+        username=issued.username,
+        access_token=issued.access_token,
+        expires_at=issued.expires_at,
+        refresh_token=refresh,
+    )
+
+
+def forget_cookie(response: Response) -> None:
+    response.delete_cookie(REFRESH_COOKIE, path=COOKIE_PATH, secure=True, httponly=True)
+
+
 auth = APIRouter(prefix="/auth", tags=["auth"])
+Guard = Annotated[Guards, Depends(get_guards)]
+Config = Annotated[Settings, Depends(get_settings)]
+
+
+@auth.get("/registration", response_model=RegistrationOut)
+def registration(settings: Config) -> RegistrationOut:
+    return RegistrationOut(open=settings.registration_open)
+
+
+@auth.post("/register", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
+def register(
+    body: LoginIn, service: Auth, guards: Guard, settings: Config, response: Response
+) -> SessionOut:
+    if not settings.registration_open:
+        raise RegistrationClosed()
+    issued = service.register(body.username, body.password, body.client, guards)
+    return _session(issued, body.client, response, settings)
 
 
 @auth.post("/login", response_model=SessionOut)
 def login(
-    body: LoginIn,
-    account: Annotated[Account, Depends(get_account)],
-    guard: Annotated[LoginGuard, Depends(get_guard)],
-    clock: Annotated[Callable[[], datetime], Depends(get_clock)],
+    body: LoginIn, service: Auth, guards: Guard, settings: Config, response: Response
 ) -> SessionOut:
-    guard.check()
-    # Always hash, so a wrong username takes as long as a wrong password.
-    password_ok = verify_password(body.password, account.password_hash)
-    if not (_same(body.username, account.username) and password_ok):
-        guard.failed()
-        raise InvalidCredentials()
-    guard.succeeded()
-    expires = clock() + timedelta(days=TOKEN_DAYS)
-    return SessionOut(
-        username=account.username,
-        token=issue_token(account.username, expires, account.secret),
-        expires_at=expires,
-    )
+    issued = service.login(body.username, body.password, body.client, guards)
+    return _session(issued, body.client, response, settings)
+
+
+@auth.post("/refresh", response_model=SessionOut)
+def refresh(
+    body: RefreshIn,
+    service: Auth,
+    settings: Config,
+    response: Response,
+    cookie: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
+) -> SessionOut | Response:
+    token = body.refresh_token or cookie
+    try:
+        if token is None:
+            raise Unauthorized()
+        issued = service.refresh(token)
+    except Unauthorized:
+        failure = JSONResponse({"error": Unauthorized.code}, status.HTTP_401_UNAUTHORIZED)
+        if body.refresh_token is None:
+            forget_cookie(failure)  # a dead cookie would be sent on every launch
+        return failure
+    return _session(issued, "app" if body.refresh_token else "web", response, settings)
+
+
+@auth.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(user: User, service: Auth, response: Response) -> None:
+    service.logout(user)
+    forget_cookie(response)
+
+
+@auth.post("/password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(user: User, service: Auth, body: PasswordIn) -> None:
+    service.change_password(user, body.current_password, body.new_password)
 
 
 @auth.get("/me", response_model=UserOut)
-def me(username: Annotated[str, Depends(require_user)]) -> UserOut:
-    return UserOut(username=username)
+def me(user: User) -> UserOut:
+    return UserOut(username=user.username)

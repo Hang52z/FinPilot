@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.alerts.schemas import AlertIn, AlertOut, AlertsOut, AlertUpdate
 from app.alerts.service import AlertService
+from app.auth.router import User
+from app.core.clock import get_clock
 from app.core.db import get_db
-from app.market.router import get_clock
 from app.market.router import get_service as get_market_service
 from app.market.service import MarketService
 
@@ -17,8 +18,9 @@ def get_service(
     db: Annotated[Session, Depends(get_db)],
     market: Annotated[MarketService, Depends(get_market_service)],
     clock: Annotated[Callable[[], datetime], Depends(get_clock)],
+    user: User,
 ) -> AlertService:
-    return AlertService(db, market, clock)
+    return AlertService(db, market, clock, user.id)
 
 
 Service = Annotated[AlertService, Depends(get_service)]
