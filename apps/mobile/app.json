@@ -29,6 +29,12 @@
     "scheme": "finpilot",
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "cf907d6d-1c2f-441a-9040-5e115842fa93"
+      }
+    },
+    "owner": "hang52z"
   }
 }

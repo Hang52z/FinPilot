@@ -44,7 +44,7 @@
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build:web",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build:web -- --output-dir .expo/web-check",
     "web": "expo start --web",
     "build:web": "expo export --platform web"
   },

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Phase 10 — Deployment & Personal Release (in progress)
+
+- Android APK builds on EAS: `apps/mobile/eas.json` (`preview` profile, internal distribution) and
+  `make apk`. The API address comes from the EAS `preview` environment, not the repository.
+- `npm run check` builds the web app into `.expo/web-check` instead of `dist`, so a check no longer
+  replaces a deployed build.
+
 ### Phase 9 — Authentication, Privacy & Security
 
 - Accounts in the database (`users`): sign-up (`POST /api/v1/auth/register`, closed until

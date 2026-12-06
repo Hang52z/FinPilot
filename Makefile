@@ -43,3 +43,6 @@ mobile: ## Start the Expo dev server for iOS and Android (runs on the host)
 
 web: ## Start the web app at http://localhost:8081 (runs on the host)
 	cd apps/mobile && npm install && npx expo start --web
+
+apk: ## Build an installable Android APK on EAS (signed in with `npx eas-cli login`)
+	cd apps/mobile && npx eas-cli build --platform android --profile preview

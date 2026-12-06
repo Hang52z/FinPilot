@@ -2,7 +2,7 @@
 
 AI financial research app for iOS, Android and the web. Research only — it never places trades.
 
-Status: **Phase 9 — Authentication, Privacy & Security**. See [PLAN.md](PLAN.md) for the roadmap.
+Status: **Phase 10 — Deployment & Personal Release** (in progress). See [PLAN.md](PLAN.md) for the roadmap.
 
 ## Requirements
 
@@ -70,6 +70,22 @@ The web app is the same Expo app exported as static files. The API runs on its o
 
 Every path serves `index.html`, so links such as `/settings` open directly. Security headers come
 from `apps/mobile/public/_headers`. The site works once the API is publicly reachable (Phase 10).
+
+## Android APK
+
+Builds run on EAS (Expo's build service), so no Android SDK is needed. Once, in `apps/mobile`:
+
+```bash
+npx eas-cli login
+npx eas-cli init          # links the app to your Expo account (writes the project id to app.json)
+npx eas-cli env:create --environment preview --name EXPO_PUBLIC_API_URL \
+  --value https://<api-host> --visibility plaintext
+```
+
+Then `make apk`. When the build finishes, open its link on the phone, download the APK and allow
+installing it. The API must be reachable over HTTPS from the phone, and the app works only while
+it is running. Push notifications need Firebase credentials on EAS; until then the app's inbox
+still shows every notification.
 
 ## Layout
 

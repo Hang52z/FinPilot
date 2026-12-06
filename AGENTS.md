@@ -9,7 +9,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 3. [docs/architecture.md](docs/architecture.md) and [docs/api.md](docs/api.md).
 4. [docs/decisions/](docs/decisions/) — why things are the way they are.
 
-**Current phase: 9 — Authentication, Privacy & Security (complete; BYOK moved to Phase 11).** Do not start work from a later phase unless asked.
+**Current phase: 10 — Deployment & Personal Release (in progress: Android APK).** Do not start work from a later phase unless asked.
 
 ## Principles
 
@@ -32,6 +32,7 @@ Rules and facts for coding agents. Keep this file in sync with the code.
 | Backend checks | `make check-backend` (ruff, mypy, migration round-trip, pytest) |
 | App checks | `make check-mobile` (eslint, prettier, tsc, jest, web build) |
 | Web app | `make web` |
+| Android APK (EAS, see README) | `make apk` |
 | Assistant evaluation (real model) | `make eval` |
 | New migration | `make migration m="..."` |
 
